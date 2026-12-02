@@ -1,56 +1,37 @@
-# sv
-
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
-
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@1.7.1 create --template minimal --types jsdoc --install npm ./
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+a10-class-book-system/
+├── .env                        # Variabel rahasia lokal (DATABASE_URL, dll - jangan di-commit)
+├── package.json                # Daftar dependensi & script (npm run dev, build, dll)
+├── svelte.config.js            # Konfigurasi utama SvelteKit (adapter, alias folder)
+├── vite.config.js              # Konfigurasi bundler Vite & Tailwind CSS
+│
+├── migrations/                 # File SQL mentah untuk dijalankan di DBeaver
+│   ├── 001_init.sql
+│   └── 002_seed_rooms.sql
+│
+└── src/                        # SELURUH KODE APLIKASI ADA DI SINI
+    ├── app.html                # Kerangka HTML utama (seperti _document.js / root html)
+    ├── app.css                 # File CSS global & import Tailwind CSS
+    ├── hooks.server.js         # Middleware server (penjagaan login/auth sebelum halaman dibuka)
+    │
+    ├── lib/                    # Folder bersama (bisa di-import dari mana saja lewat '$lib/...')
+    │   ├── components/         # Komponen UI reusable (FloorMap.svelte, StatusBadge.svelte, dll)
+    │   ├── server/             # Kode khusus backend (tidak akan bocor ke browser!)
+    │   │   ├── db.js           # Koneksi PostgreSQL
+    │   │   └── booking.js      # Logika query database
+    │   └── utils/              # Fungsi bantuan umum (format tanggal, dll)
+    │
+    └── routes/                 # SISTEM HALAMAN & API (File-based Routing)
+        ├── +layout.svelte      # Kerangka tampilan global (Navbar, Sidebar, Footer)
+        ├── +layout.server.js   # Data global yang dikirim ke semua halaman (misal: data user login)
+        ├── +page.svelte        # Halaman Utama (URL: /)
+        ├── +page.server.js     # Ambil data dari PostgreSQL khusus untuk Halaman Utama
+        │
+        ├── booking/
+        │   └── new/
+        │       ├── +page.svelte      # Halaman Form Booking (URL: /booking/new)
+        │       └── +page.server.js   # Proses submit form (Form Actions)
+        │
+        └── api/                # Endpoint REST API (jika butuh return JSON)
+            └── rooms/
+                └── status/
+                    └── +server.js    # URL: /api/rooms/status (GET, POST, dll)
