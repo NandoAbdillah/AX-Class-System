@@ -1,30 +1,13 @@
 <script>
+	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+
+	let { form } = $props();
 
 	let email = $state('');
 	let password = $state('');
 	let showPassword = $state(false);
-	let errorMsg = $state('');
-	let successMsg = $state('');
-
-	/** @param {SubmitEvent} event */
-	function handleLogin(event) {
-		event.preventDefault();
-		errorMsg = '';
-		successMsg = '';
-
-		if (!email.trim() || !password) {
-			errorMsg = 'Email dan password wajib diisi.';
-			return;
-		}
-
-		if (password.length < 6) {
-			errorMsg = 'Password minimal 6 karakter.';
-			return;
-		}
-
-		successMsg = 'Data masuk valid. Autentikasi server siap disambungkan di +page.server.js.';
-	}
+	let loading = $state(false);
 </script>
 
 <svelte:head>
@@ -34,23 +17,32 @@
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="login-title">
 		<h1 id="login-title">Masuk</h1>
-		<p class="auth-subtitle">Gunakan akun kampus Anda untuk mengakses layanan booking ruang.</p>
+		<p class="auth-subtitle">
+			Masuk menggunakan email kampus dan password Anda (contoh akun: <code>nando@mhs.unesa.ac.id</code>).
+		</p>
 
-		{#if errorMsg}
-			<div class="alert alert-error" role="alert">{errorMsg}</div>
+		{#if form?.error}
+			<div class="alert alert-error" role="alert">{form.error}</div>
 		{/if}
 
-		{#if successMsg}
-			<div class="alert alert-success" role="status">{successMsg}</div>
-		{/if}
-
-		<form class="auth-form" onsubmit={handleLogin}>
+		<form
+			method="POST"
+			action="?/login"
+			class="auth-form"
+			use:enhance={() => {
+				loading = true;
+				return async ({ update }) => {
+					await update();
+					loading = false;
+				};
+			}}
+		>
 			<FormField
 				id="login-email"
-				label="Email"
+				label="Email Kampus"
 				type="email"
 				bind:value={email}
-				placeholder="nama@unesa.ac.id"
+				placeholder="nando@mhs.unesa.ac.id"
 				required
 			/>
 
@@ -68,7 +60,9 @@
 				<span>Tampilkan password</span>
 			</label>
 
-			<button type="submit" class="btn btn-primary submit-btn">Masuk</button>
+			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
+				{loading ? 'Memeriksa akun...' : 'Masuk'}
+			</button>
 		</form>
 
 		<p class="auth-footer">

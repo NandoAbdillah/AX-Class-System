@@ -1,6 +1,7 @@
 <script>
 	import { page } from '$app/state';
 
+	let { user = null } = $props();
 	let menuOpen = $state(false);
 
 	const navLinks = [
@@ -45,10 +46,17 @@
 		</ul>
 
 		<div class="nav-actions">
-			<a href="/login" class="nav-btn" class:active-btn={isActive('/login')}>Masuk</a>
-			<a href="/register" class="nav-btn nav-btn-solid" class:active-btn={isActive('/register')}>
-				Daftar
-			</a>
+			{#if user}
+				<span class="user-label">{user.nama_lengkap} ({user.peran})</span>
+				<form method="POST" action="/login?/logout">
+					<button type="submit" class="nav-btn">Keluar</button>
+				</form>
+			{:else}
+				<a href="/login" class="nav-btn" class:active-btn={isActive('/login')}>Masuk</a>
+				<a href="/register" class="nav-btn nav-btn-solid" class:active-btn={isActive('/register')}>
+					Daftar
+				</a>
+			{/if}
 		</div>
 
 		<button
@@ -69,8 +77,16 @@
 					{link.label}
 				</a>
 			{/each}
-			<a href="/login" class:active={isActive('/login')} onclick={closeMenu}>Masuk</a>
-			<a href="/register" class:active={isActive('/register')} onclick={closeMenu}>Daftar</a>
+
+			{#if user}
+				<p class="mobile-user">{user.nama_lengkap} ({user.peran})</p>
+				<form method="POST" action="/login?/logout">
+					<button type="submit" class="mobile-logout">Keluar</button>
+				</form>
+			{:else}
+				<a href="/login" class:active={isActive('/login')} onclick={closeMenu}>Masuk</a>
+				<a href="/register" class:active={isActive('/register')} onclick={closeMenu}>Daftar</a>
+			{/if}
 		</div>
 	{/if}
 </nav>
@@ -141,6 +157,12 @@
 		gap: 10px;
 	}
 
+	.user-label {
+		color: #f3f4f6;
+		font-size: 0.88rem;
+		font-weight: 500;
+	}
+
 	.nav-btn {
 		display: inline-flex;
 		align-items: center;
@@ -149,8 +171,10 @@
 		padding: 8px 18px;
 		border-radius: var(--radius-sm);
 		border: 1px solid rgba(255, 255, 255, 0.85);
+		background: transparent;
 		color: #ffffff;
 		text-decoration: none;
+		font-family: inherit;
 		font-size: 0.88rem;
 		font-weight: 500;
 		transition: background-color 0.2s, color 0.2s;
@@ -196,18 +220,31 @@
 		border-top: 1px solid rgba(255, 255, 255, 0.16);
 	}
 
-	.mobile-menu a {
+	.mobile-menu a,
+	.mobile-logout {
 		color: #ffffff;
 		text-decoration: none;
 		padding: 12px;
 		min-height: 44px;
 		border-radius: var(--radius-sm);
+		font-family: inherit;
 		font-size: 0.95rem;
+		text-align: left;
+		background: transparent;
+		border: none;
+		width: 100%;
 	}
 
 	.mobile-menu a:hover,
-	.mobile-menu a.active {
+	.mobile-menu a.active,
+	.mobile-logout:hover {
 		background-color: var(--color-primary);
+	}
+
+	.mobile-user {
+		color: #d1d5db;
+		font-size: 0.86rem;
+		padding: 8px 12px 2px;
 	}
 
 	@media (max-width: 760px) {

@@ -1,94 +1,38 @@
 <script>
+	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
 
-	const daftarRuang = [
-		'Ruang A10.01.01',
-		'Ruang A10.01.02',
-		'Ruang A10.02.01',
-		'Lab Komputer A10.02.04'
-	];
+	let { data, form } = $props();
 
-	let nama = $state('');
-	let nim = $state('');
-	let ruang = $state(daftarRuang[0]);
-	let tanggal = $state('');
+	let tanggal = $state('2026-12-05');
 	let jamMulai = $state('08:00');
 	let jamSelesai = $state('10:00');
-	let keperluan = $state('');
-
-	/**
-	 * @type {Array<{id: number, nama: string, nim: string, ruang: string, tanggal: string, jamMulai: string, jamSelesai: string, keperluan: string}>}
-	 */
-	let bookings = $state([]);
-	let loading = $state(false);
-	let errorMsg = $state('');
-	let successMsg = $state('');
+	let jumlahMahasiswa = $state('35');
+	let catatan = $state('');
 	let filterRuang = $state('semua');
+	let loading = $state(false);
 
 	let filteredBookings = $derived(
 		filterRuang === 'semua'
-			? bookings
-			: bookings.filter((item) => item.ruang === filterRuang)
+			? data.peminjaman
+			: data.peminjaman.filter((item) => item.kode_ruang === filterRuang)
 	);
 
-	/** @param {SubmitEvent} event */
-	function handleSubmit(event) {
-		event.preventDefault();
-		errorMsg = '';
-		successMsg = '';
-
-		if (!nama.trim() || !nim.trim() || !tanggal || !keperluan.trim()) {
-			errorMsg = 'Lengkapi semua kolom formulir terlebih dahulu.';
-			return;
-		}
-
-		if (jamSelesai <= jamMulai) {
-			errorMsg = 'Jam selesai harus lebih akhir daripada jam mulai.';
-			return;
-		}
-
-		const bentrok = bookings.some(
-			(item) =>
-				item.ruang === ruang &&
-				item.tanggal === tanggal &&
-				jamMulai < item.jamSelesai &&
-				jamSelesai > item.jamMulai
-		);
-
-		if (bentrok) {
-			errorMsg = 'Jadwal bentrok dengan pengajuan lain di ruang dan tanggal yang sama.';
-			return;
-		}
-
-		loading = true;
-
-		setTimeout(() => {
-			bookings = [
-				{
-					id: Date.now(),
-					nama: nama.trim(),
-					nim: nim.trim(),
-					ruang,
-					tanggal,
-					jamMulai,
-					jamSelesai,
-					keperluan: keperluan.trim()
-				},
-				...bookings
-			];
-
-			nama = '';
-			nim = '';
-			keperluan = '';
-			loading = false;
-			successMsg = 'Pengajuan peminjaman ruang berhasil dicatat untuk sesi ini.';
-		}, 250);
+	/** @param {string | Date} value */
+	function formatWaktu(value) {
+		return new Intl.DateTimeFormat('id-ID', {
+			day: '2-digit',
+			month: 'short',
+			year: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit',
+			timeZone: 'Asia/Jakarta'
+		}).format(new Date(value));
 	}
 
-	/** @param {number} id */
-	function hapusBooking(id) {
-		bookings = bookings.filter((item) => item.id !== id);
-		successMsg = '';
+	/** @param {string} status */
+	function labelStatus(status) {
+		return status.replaceAll('_', ' ');
 	}
 </script>
 
@@ -100,50 +44,87 @@
 	<div class="page-head">
 		<h1>Booking Ruang Kelas</h1>
 		<p>
-			Ajukan peminjaman ruang kelas di bawah ini. Data sementara disimpan di browser selama sesi aktif.
+			Form dan daftar di bawah terhubung langsung ke tabel <code>peminjaman</code> di PostgreSQL Neon (Create, Read, Update, Delete).
 		</p>
 	</div>
 
+	{#if data.dbError}
+		<div class="alert alert-error" role="alert">{data.dbError}</div>
+	{/if}
+
 	<div class="booking-grid">
 		<section class="form-card" aria-labelledby="form-heading">
-			<h2 id="form-heading">Formulir Peminjaman</h2>
+			<h2 id="form-heading">Tambah Peminjaman (CREATE)</h2>
 
-			{#if errorMsg}
-				<div class="alert alert-error" role="alert">{errorMsg}</div>
+			{#if form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
 			{/if}
 
-			{#if successMsg}
-				<div class="alert alert-success" role="status">{successMsg}</div>
+			{#if form?.success}
+				<div class="alert alert-success" role="status">{form.success}</div>
 			{/if}
 
-			<form class="booking-form" onsubmit={handleSubmit}>
-				<FormField
-					id="nama-peminjam"
-					label="Nama Peminjam"
-					bind:value={nama}
-					placeholder="Masukkan nama lengkap"
-					required
-				/>
-
-				<FormField
-					id="nim-peminjam"
-					label="NIM / NIP"
-					bind:value={nim}
-					placeholder="Contoh: 23051204001"
-					required
-				/>
-
+			<form
+				method="POST"
+				action="?/create"
+				class="booking-form"
+				use:enhance={() => {
+					loading = true;
+					return async ({ result, update }) => {
+						await update();
+						loading = false;
+						if (result.type === 'success') {
+							catatan = '';
+						}
+					};
+				}}
+			>
 				<div class="field">
-					<label for="pilih-ruang">Ruang Kelas</label>
-					<select id="pilih-ruang" bind:value={ruang}>
-						{#each daftarRuang as item}
-							<option value={item}>{item}</option>
+					<label for="id_ruang">Ruang Kelas</label>
+					<select id="id_ruang" name="id_ruang" required>
+						{#each data.ruang as r}
+							<option value={r.id_ruang}>
+								{r.kode_ruang} - {r.nama_ruang} (Kapasitas {r.kapasitas})
+							</option>
 						{/each}
 					</select>
 				</div>
 
+				<div class="field">
+					<label for="id_pemohon">Pemohon</label>
+					<select id="id_pemohon" name="id_pemohon" required>
+						{#each data.pengguna as u}
+							<option value={u.id_pengguna}>
+								{u.nama_lengkap} ({u.peran})
+							</option>
+						{/each}
+					</select>
+				</div>
+
+				<div class="field">
+					<label for="id_kelas">Kelas / Mata Kuliah (Opsional)</label>
+					<select id="id_kelas" name="id_kelas">
+						<option value="">Tanpa mata kuliah khusus</option>
+						{#each data.kelas as k}
+							<option value={k.id_kelas}>
+								{k.kode_matkul} - {k.nama_matkul} ({k.nama_kelas})
+							</option>
+						{/each}
+					</select>
+				</div>
+
+				<div class="field">
+					<label for="jenis">Jenis Peminjaman</label>
+					<select id="jenis" name="jenis" required>
+						<option value="tambahan">Tambahan</option>
+						<option value="reguler">Reguler</option>
+						<option value="pindah">Pindah Ruang</option>
+						<option value="blokir">Blokir / Maintenance</option>
+					</select>
+				</div>
+
 				<FormField
-					id="tanggal-booking"
+					id="tanggal"
 					label="Tanggal Peminjaman"
 					type="date"
 					bind:value={tanggal}
@@ -152,14 +133,14 @@
 
 				<div class="time-row">
 					<FormField
-						id="jam-mulai"
+						id="jam_mulai"
 						label="Jam Mulai"
 						type="time"
 						bind:value={jamMulai}
 						required
 					/>
 					<FormField
-						id="jam-selesai"
+						id="jam_selesai"
 						label="Jam Selesai"
 						type="time"
 						bind:value={jamSelesai}
@@ -167,71 +148,105 @@
 					/>
 				</div>
 
+				<FormField
+					id="jumlah_mahasiswa"
+					label="Jumlah Mahasiswa"
+					type="number"
+					bind:value={jumlahMahasiswa}
+					placeholder="Contoh: 35"
+				/>
+
 				<div class="field">
-					<label for="keperluan">Keperluan</label>
+					<label for="catatan">Keperluan / Catatan</label>
 					<textarea
-						id="keperluan"
+						id="catatan"
+						name="catatan"
 						rows="3"
-						bind:value={keperluan}
-						placeholder="Tuliskan mata kuliah atau kegiatan"
+						bind:value={catatan}
+						placeholder="Tuliskan alasan peminjaman ruang"
 						required
 					></textarea>
 				</div>
 
 				<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-					{loading ? 'Menyimpan pengajuan...' : 'Kirim Pengajuan'}
+					{loading ? 'Menyimpan ke Neon...' : 'Simpan Peminjaman'}
 				</button>
 			</form>
 		</section>
 
 		<section class="list-card" aria-labelledby="list-heading">
 			<div class="list-head">
-				<h2 id="list-heading">Daftar Pengajuan</h2>
+				<h2 id="list-heading">Daftar Peminjaman ({filteredBookings.length})</h2>
 				<div class="filter-box">
 					<label for="filter-ruang">Filter ruang</label>
 					<select id="filter-ruang" bind:value={filterRuang}>
 						<option value="semua">Semua ruang</option>
-						{#each daftarRuang as item}
-							<option value={item}>{item}</option>
+						{#each data.ruang as r}
+							<option value={r.kode_ruang}>{r.kode_ruang}</option>
 						{/each}
 					</select>
 				</div>
 			</div>
 
 			{#if loading}
-				<p class="state-box" role="status">Menyimpan pengajuan peminjaman ruang...</p>
+				<p class="state-box" role="status">Memproses perubahan ke database Neon...</p>
 			{:else if filteredBookings.length === 0}
 				<div class="state-box">
-					<p>
-						{bookings.length === 0
-							? 'Belum ada pengajuan peminjaman ruang di sesi ini.'
-							: 'Tidak ada pengajuan untuk ruang yang dipilih.'}
-					</p>
-					<p class="state-hint">
-						{bookings.length === 0
-							? 'Isi formulir untuk menambahkan pengajuan pertama.'
-							: 'Pilih opsi Semua ruang untuk melihat seluruh daftar.'}
-					</p>
+					<p>Tidak ada data peminjaman yang sesuai.</p>
+					<p class="state-hint">Gunakan formulir di samping untuk menambahkan jadwal baru.</p>
 				</div>
 			{:else}
 				<ul class="booking-list">
-					{#each filteredBookings as item (item.id)}
+					{#each filteredBookings as item (item.id_peminjaman)}
 						<li class="booking-item">
-							<div class="item-info">
-								<p class="item-room">{item.ruang}</p>
-								<p class="item-meta">
-									{item.tanggal} | {item.jamMulai} - {item.jamSelesai}
-								</p>
-								<p class="item-user">{item.nama} ({item.nim})</p>
-								<p class="item-note">{item.keperluan}</p>
+							<div class="item-top">
+								<p class="item-room">#{item.id_peminjaman} {item.kode_ruang} ({item.nama_ruang})</p>
+								<span class="status-badge">{labelStatus(item.status)}</span>
 							</div>
-							<button
-								type="button"
-								class="btn btn-danger cancel-btn"
-								onclick={() => hapusBooking(item.id)}
-							>
-								Batalkan
-							</button>
+
+							<p class="item-meta">
+								{formatWaktu(item.waktu_mulai)} s/d {formatWaktu(item.waktu_selesai)} WIB
+							</p>
+							<p class="item-user">
+								Pemohon: {item.nama_pemohon ?? '-'} ({item.jenis})
+								{#if item.nama_matkul}
+									| {item.nama_matkul} ({item.nama_kelas})
+								{/if}
+							</p>
+							{#if item.catatan}
+								<p class="item-note">{item.catatan}</p>
+							{/if}
+
+							<div class="item-actions">
+								<form method="POST" action="?/updateStatus" use:enhance>
+									<input type="hidden" name="id_peminjaman" value={item.id_peminjaman} />
+									<input type="hidden" name="status" value="disetujui" />
+									<button
+										type="submit"
+										class="btn btn-outline btn-sm"
+										disabled={item.status === 'disetujui'}
+									>
+										Setujui
+									</button>
+								</form>
+
+								<form method="POST" action="?/updateStatus" use:enhance>
+									<input type="hidden" name="id_peminjaman" value={item.id_peminjaman} />
+									<input type="hidden" name="status" value="selesai" />
+									<button
+										type="submit"
+										class="btn btn-outline btn-sm"
+										disabled={item.status === 'selesai'}
+									>
+										Selesai
+									</button>
+								</form>
+
+								<form method="POST" action="?/delete" use:enhance>
+									<input type="hidden" name="id_peminjaman" value={item.id_peminjaman} />
+									<button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+								</form>
+							</div>
 						</li>
 					{/each}
 				</ul>
@@ -262,7 +277,7 @@
 
 	.booking-grid {
 		display: grid;
-		grid-template-columns: 1fr 1.15fr;
+		grid-template-columns: 1fr 1.25fr;
 		gap: 24px;
 		align-items: start;
 	}
@@ -278,7 +293,7 @@
 	.form-card h2,
 	.list-card h2 {
 		font-size: 1.1rem;
-		margin-bottom: 16px;
+		margin-bottom: 14px;
 	}
 
 	.booking-form {
@@ -344,7 +359,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		min-width: 180px;
+		min-width: 170px;
 	}
 
 	.state-box {
@@ -353,7 +368,6 @@
 		border-radius: var(--radius-sm);
 		padding: 24px 18px;
 		text-align: center;
-		color: var(--color-text);
 		font-size: 0.92rem;
 	}
 
@@ -376,21 +390,31 @@
 		border-radius: var(--radius-sm);
 		padding: 14px;
 		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
+		flex-direction: column;
+		gap: 5px;
 	}
 
-	.item-info {
+	.item-top {
 		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		flex-wrap: wrap;
 	}
 
 	.item-room {
 		font-weight: 600;
 		color: var(--color-primary);
+	}
+
+	.status-badge {
+		font-size: 0.78rem;
+		font-weight: 600;
+		padding: 2px 8px;
+		border-radius: var(--radius-sm);
+		background-color: var(--color-accent-bg);
+		color: var(--color-accent-text);
+		text-transform: capitalize;
 	}
 
 	.item-meta,
@@ -405,8 +429,16 @@
 		overflow-wrap: anywhere;
 	}
 
-	.cancel-btn {
-		flex-shrink: 0;
+	.item-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 8px;
+	}
+
+	.btn-sm {
+		padding: 8px 14px;
+		font-size: 0.84rem;
 	}
 
 	@media (max-width: 860px) {
@@ -418,14 +450,6 @@
 	@media (max-width: 520px) {
 		.time-row {
 			grid-template-columns: 1fr;
-		}
-
-		.booking-item {
-			flex-direction: column;
-		}
-
-		.cancel-btn {
-			width: 100%;
 		}
 	}
 </style>

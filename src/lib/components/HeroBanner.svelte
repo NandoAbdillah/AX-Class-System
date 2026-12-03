@@ -1,7 +1,7 @@
 <script>
 	import Navbar from './Navbar.svelte';
 
-	let { compact = false } = $props();
+	let { compact = false, user = null } = $props();
 </script>
 
 <header class="hero" class:compact>
@@ -14,7 +14,7 @@
 		fetchpriority="high"
 	/>
 	<div class="hero-overlay" aria-hidden="true"></div>
-	<Navbar />
+	<Navbar {user} />
 </header>
 
 <style>

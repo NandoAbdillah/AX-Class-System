@@ -1,40 +1,15 @@
 <script>
+	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+
+	let { form } = $props();
 
 	let nama = $state('');
 	let email = $state('');
-	let telepon = $state('');
-	let tanggalLahir = $state('');
-	let gender = $state('Pria');
+	let prodi = $state('Teknik Informatika');
 	let password = $state('');
 	let ulangiPassword = $state('');
-
-	let errorMsg = $state('');
-	let successMsg = $state('');
-
-	/** @param {SubmitEvent} event */
-	function handleRegister(event) {
-		event.preventDefault();
-		errorMsg = '';
-		successMsg = '';
-
-		if (!nama.trim() || !email.trim() || !telepon.trim() || !tanggalLahir) {
-			errorMsg = 'Lengkapi seluruh data diri pada formulir.';
-			return;
-		}
-
-		if (password.length < 6) {
-			errorMsg = 'Password minimal 6 karakter.';
-			return;
-		}
-
-		if (password !== ulangiPassword) {
-			errorMsg = 'Konfirmasi password tidak sama.';
-			return;
-		}
-
-		successMsg = 'Data pendaftaran valid. Penyimpanan ke database siap disambungkan di +page.server.js.';
-	}
+	let loading = $state(false);
 </script>
 
 <svelte:head>
@@ -44,17 +19,35 @@
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="register-title">
 		<h1 id="register-title">Daftar Akun</h1>
-		<p class="auth-subtitle">Buat akun baru untuk mengajukan peminjaman ruang kelas.</p>
+		<p class="auth-subtitle">
+			Password akan di-hash sebelum disimpan ke tabel <code>pengguna</code> di PostgreSQL Neon.
+		</p>
 
-		{#if errorMsg}
-			<div class="alert alert-error" role="alert">{errorMsg}</div>
+		{#if form?.error}
+			<div class="alert alert-error" role="alert">{form.error}</div>
 		{/if}
 
-		{#if successMsg}
-			<div class="alert alert-success" role="status">{successMsg}</div>
+		{#if form?.success}
+			<div class="alert alert-success" role="status">{form.success}</div>
 		{/if}
 
-		<form class="auth-form" onsubmit={handleRegister}>
+		<form
+			method="POST"
+			class="auth-form"
+			use:enhance={() => {
+				loading = true;
+				return async ({ result, update }) => {
+					await update();
+					loading = false;
+					if (result.type === 'success') {
+						nama = '';
+						email = '';
+						password = '';
+						ulangiPassword = '';
+					}
+				};
+			}}
+		>
 			<FormField
 				id="reg-nama"
 				label="Nama Lengkap"
@@ -65,45 +58,30 @@
 
 			<FormField
 				id="reg-email"
-				label="Email"
+				label="Email Kampus"
 				type="email"
 				bind:value={email}
-				placeholder="nama@unesa.ac.id"
+				placeholder="nama@mhs.unesa.ac.id"
 				required
 			/>
+
+			<div class="field">
+				<label for="peran">Peran</label>
+				<select id="peran" name="peran">
+					<option value="mahasiswa">Mahasiswa</option>
+					<option value="pj">PJ Kelas</option>
+					<option value="dosen">Dosen</option>
+					<option value="admin">Admin TU</option>
+				</select>
+			</div>
 
 			<FormField
-				id="reg-telepon"
-				label="No Telp / WA"
-				type="tel"
-				bind:value={telepon}
-				placeholder="08xxxxxxxxxx"
+				id="reg-prodi"
+				label="Program Studi"
+				bind:value={prodi}
+				placeholder="Teknik Informatika"
 				required
 			/>
-
-			<div class="form-row">
-				<FormField
-					id="reg-tanggal"
-					label="Tanggal Lahir"
-					type="date"
-					bind:value={tanggalLahir}
-					required
-				/>
-
-				<fieldset class="gender-group">
-					<legend>Jenis Kelamin</legend>
-					<div class="gender-options">
-						<label>
-							<input type="radio" name="gender" value="Pria" bind:group={gender} />
-							<span>Pria</span>
-						</label>
-						<label>
-							<input type="radio" name="gender" value="Wanita" bind:group={gender} />
-							<span>Wanita</span>
-						</label>
-					</div>
-				</fieldset>
-			</div>
 
 			<FormField
 				id="reg-password"
@@ -123,7 +101,9 @@
 				required
 			/>
 
-			<button type="submit" class="btn btn-primary submit-btn">Buat Akun</button>
+			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
+				{loading ? 'Menyimpan akun...' : 'Buat Akun'}
+			</button>
 		</form>
 
 		<p class="auth-footer">
@@ -137,52 +117,30 @@
 		margin-bottom: 16px;
 	}
 
-	.form-row {
-		display: grid;
-		grid-template-columns: 1fr auto;
-		gap: 14px;
-		align-items: end;
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
 	}
 
-	.gender-group {
-		border: none;
-		padding: 0;
-	}
-
-	.gender-group legend {
+	.field label {
 		font-size: 0.88rem;
 		font-weight: 500;
-		margin-bottom: 6px;
 	}
 
-	.gender-options {
-		display: flex;
-		align-items: center;
-		gap: 16px;
+	select {
+		width: 100%;
 		min-height: 44px;
-	}
-
-	.gender-options label {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: 0.9rem;
-		min-height: 44px;
-	}
-
-	.gender-options input {
-		width: 18px;
-		height: 18px;
-		accent-color: var(--color-primary);
+		padding: 10px 12px;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background-color: #ffffff;
+		font-family: inherit;
+		font-size: 0.92rem;
+		color: var(--color-text);
 	}
 
 	.submit-btn {
 		width: 100%;
-	}
-
-	@media (max-width: 560px) {
-		.form-row {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>

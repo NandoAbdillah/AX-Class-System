@@ -1,0 +1,64 @@
+import { fail, redirect } from '@sveltejs/kit';
+import {
+	buatSesiLogin,
+	COOKIE_SESI,
+	hapusSesiLogin,
+	verifyPassword
+} from '#lib/server/auth.js';
+import { cariPenggunaByEmail } from '#lib/server/booking.js';
+
+export const actions = {
+	login: async ({ request, cookies }) => {
+		const formData = await request.formData();
+		const email = String(formData.get('login-email') ?? '').trim();
+		const password = String(formData.get('login-password') ?? '');
+
+		if (!email || !password) {
+			return fail(400, { error: 'Email dan password wajib diisi.' });
+		}
+
+		try {
+			const user = await cariPenggunaByEmail(email);
+
+			if (!user || !verifyPassword(password, user.password_hash)) {
+				return fail(401, { error: 'Email atau password salah.' });
+			}
+
+			const { id_sesi, berlaku_sampai } = await buatSesiLogin(user.id_pengguna);
+
+			cookies.set(COOKIE_SESI, id_sesi, {
+				path: '/',
+				httpOnly: true,
+				sameSite: 'lax',
+				expires: berlaku_sampai
+			});
+		} catch (err) {
+			const pgErr = /** @type {{ code?: string }} */ (err);
+			if (pgErr?.code === '42703') {
+				return fail(500, {
+					error: 'Kolom password_hash belum ada di tabel pengguna. Jalankan SQL ALTER TABLE di Neon terlebih dahulu.'
+				});
+			}
+
+			console.error('Gagal memproses login:', err);
+			return fail(500, { error: 'Gagal memeriksa akun ke database Neon.' });
+		}
+
+		throw redirect(303, '/booking');
+	},
+
+	logout: async ({ cookies }) => {
+		const idSesi = cookies.get(COOKIE_SESI);
+
+		if (idSesi) {
+			try {
+				await hapusSesiLogin(idSesi);
+			} catch (err) {
+				console.error('Gagal menghapus sesi:', err);
+			}
+			cookies.delete(COOKIE_SESI, { path: '/' });
+		}
+
+		throw redirect(303, '/login');
+	}
+};

@@ -5,7 +5,7 @@
 	import HeroBanner from '#lib/components/HeroBanner.svelte';
 	import Footer from '#lib/components/Footer.svelte';
 
-	let { children } = $props();
+	let { data, children } = $props();
 
 	let isCompact = $derived(page.url.pathname === '/booking');
 </script>
@@ -16,7 +16,7 @@
 
 <a class="skip-link" href="#konten-utama">Lompat ke konten utama</a>
 
-<HeroBanner compact={isCompact} />
+<HeroBanner compact={isCompact} user={data.user} />
 
 <main id="konten-utama" class="main-content">
 	{@render children()}
