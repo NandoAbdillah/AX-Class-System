@@ -28,7 +28,7 @@
 	<div class="intro-box">
 		<h1>Sistem Peminjaman Ruang Kelas AX</h1>
 		<p class="lead">
-			Portal peminjaman ruang kelas gedung A10 UNESA yang terhubung langsung ke database PostgreSQL Neon.
+			Portal peminjaman ruang kelas gedung A10 UNESA.
 		</p>
 		<div class="actions">
 			<a href="/booking" class="btn btn-primary">Kelola Booking Ruang</a>
@@ -44,7 +44,6 @@
 			<div class="panel">
 				<div class="panel-head">
 					<h2>Daftar Ruang Aktif ({data.ruang.length})</h2>
-					<a href="/booking">Pinjam ruang</a>
 				</div>
 
 				{#if data.ruang.length === 0}
@@ -80,7 +79,6 @@
 			<div class="panel">
 				<div class="panel-head">
 					<h2>Peminjaman Terbaru ({data.peminjaman.length})</h2>
-					<a href="/booking">Kelola CRUD</a>
 				</div>
 
 				{#if data.peminjaman.length === 0}
