@@ -37,7 +37,7 @@
 </script>
 
 <svelte:head>
-	<title>Booking Ruang | AX Class System UNESA</title>
+	<title>Booking Ruang | KingClaX</title>
 </svelte:head>
 
 <div class="booking-page container">

@@ -11,7 +11,7 @@
 </script>
 
 <svelte:head>
-	<title>Masuk | AX Class System UNESA</title>
+	<title>Masuk | KingClaX</title>
 </svelte:head>
 
 <div class="auth-wrap">

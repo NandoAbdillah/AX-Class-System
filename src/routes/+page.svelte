@@ -21,7 +21,7 @@
 </script>
 
 <svelte:head>
-	<title>Beranda | AX Class System UNESA</title>
+	<title>Beranda | KingClaX</title>
 </svelte:head>
 
 <section class="intro container">

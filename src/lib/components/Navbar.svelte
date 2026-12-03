@@ -32,7 +32,7 @@
 	<div class="nav-inner">
 		<a href="/" class="brand" onclick={closeMenu}>
 			<img src="/images/unesa.png" alt="Logo UNESA" width="42" height="42" />
-			<span>AX Class</span>
+			<span>KingClaX</span>
 		</a>
 
 		<ul class="nav-links">

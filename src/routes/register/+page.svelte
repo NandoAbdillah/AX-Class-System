@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>Daftar Akun | AX Class System UNESA</title>
+	<title>Daftar Akun | KingClaX</title>
 </svelte:head>
 
 <div class="auth-wrap">
