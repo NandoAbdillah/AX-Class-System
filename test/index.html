@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sign Up - UNAI</title>
+    <link rel="stylesheet" href="style.css">
+
+
+    <!-- Font -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Icon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+
+<body>
+
+    <!-- HEADER / HERO -->
+    <header class="hero">
+
+        <!-- NAVBAR -->
+        <nav class="navbar">
+
+            <div class="logo">
+                <img src="unesa.png" alt="Logo Universitas">
+            </div>
+
+            <ul class="nav-menu">
+                <li><a href="#">BERANDA</a></li>
+                <li><a href="#">KALENDER RUANG</a></li>
+                <li><a href="#">SEWA PROPERTY</a></li>
+                <li><a href="#">PENJADWALAN PERKULIAHAN</a></li>
+                <li><a href="#">INFORMASI</a></li>
+                <li><a href="#">DASHBOARD</a></li>
+            </ul>
+
+            <div class="nav-buttons">
+                <a href="#" class="btn-login">Masuk</a>
+                <a href="#" class="btn-register">Buat Akun</a>
+            </div>
+
+        </nav>
+
+        <!-- HERO TITLE -->
+        
+
+    </header>
+
+
+    <!-- REGISTER FORM -->
+    <main class="register-container">
+
+        
+
+        <form class="register-form">
+
+            <div class="form-title">
+            <h1>Sign Up</h1>
+        </div>
+
+            <div class="input-group">
+                <input type="text" placeholder="Nama" required>
+            </div>
+
+            <div class="input-group">
+                <input type="email" placeholder="Email" required>
+            </div>
+
+            <div class="input-group">
+                <input type="tel" placeholder="No Telp / WA" required>
+            </div>
+
+            <!-- TANGGAL LAHIR DAN JENIS KELAMIN -->
+            <div class="form-row">
+
+                <div class="input-group birth-input">
+                    <input type="text"
+                           placeholder="Tanggal Lahir"
+                           onfocus="this.type='date'"
+                           required>
+                </div>
+
+                <div class="gender-group">
+
+                    <label>
+                        <input type="radio" name="gender" value="Pria" checked>
+                        <span>Pria</span>
+                    </label>
+
+                    <label>
+                        <input type="radio" name="gender" value="Wanita">
+                        <span>Wanita</span>
+                    </label>
+
+                </div>
+
+            </div>
+
+
+            <div class="input-group">
+                <input type="password" placeholder="Password" required>
+            </div>
+
+            <div class="input-group">
+                <input type="password" placeholder="Ulangi Password" required>
+            </div>
+
+
+            <!-- CAPTCHA MOCKUP -->
+            <div class="captcha-container">
+
+                <div class="captcha-box">
+
+                    <input type="checkbox" id="robot">
+
+                    <label for="robot">I'm not a robot</label>
+
+                    <div class="captcha-logo">
+                        <i class="fas fa-sync-alt"></i>
+                        <small>reCAPTCHA</small>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- SIGN UP BUTTON -->
+            <button type="submit" class="signup-button">
+                SIGN UP
+            </button>
+
+
+            <!-- DIVIDER -->
+            <div class="divider">
+                <span>atau daftar menggunakan</span>
+            </div>
+
+
+            <!-- SOCIAL LOGIN -->
+            <div class="social-buttons">
+
+                <a href="#" class="social-btn facebook">
+                    <i class="fab fa-facebook-square"></i>
+                    FACEBOOK
+                </a>
+
+                <a href="#" class="social-btn google">
+                    <i class="fab fa-google"></i>
+                    GOOGLE
+                </a>
+
+                <a href="#" class="social-btn university">
+                    <i class="fas fa-id-card"></i>
+                    UNIVERSITAS
+                </a>
+
+            </div>
+
+        </form>
+
+    </main>
+
+</body>
+</html>
