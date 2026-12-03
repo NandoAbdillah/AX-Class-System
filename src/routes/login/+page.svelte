@@ -18,7 +18,7 @@
 	<section class="auth-card" aria-labelledby="login-title">
 		<h1 id="login-title">Masuk</h1>
 		<p class="auth-subtitle">
-			Masuk menggunakan email kampus dan password Anda (contoh akun: <code>nando@mhs.unesa.ac.id</code>).
+			Masuk menggunakan email kampus dan password Anda
 		</p>
 
 		{#if form?.error}

@@ -19,9 +19,6 @@
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="register-title">
 		<h1 id="register-title">Daftar Akun</h1>
-		<p class="auth-subtitle">
-			Password akan di-hash sebelum disimpan ke tabel <code>pengguna</code> di PostgreSQL Neon.
-		</p>
 
 		{#if form?.error}
 			<div class="alert alert-error" role="alert">{form.error}</div>
