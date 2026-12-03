@@ -95,7 +95,7 @@
                 {data.user.nama_lengkap} ({data.user.peran})
               </option>
             {:else}
-              <option value="">Silakan login terlebih dahulu</option>
+              <option value="">Login diperlukan untuk melanjutkan</option>
             {/if}
           </select>
         </div>

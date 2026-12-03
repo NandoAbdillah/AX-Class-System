@@ -32,7 +32,6 @@
 		</p>
 		<div class="actions">
 			<a href="/booking" class="btn btn-primary">Kelola Booking Ruang</a>
-			<a href="/api/rooms" class="btn btn-outline">Lihat JSON API Ruang</a>
 		</div>
 	</div>
 </section>
