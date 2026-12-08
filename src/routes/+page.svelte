@@ -3,12 +3,15 @@
 	import IsometricCampusTwin, {
 		type TwinRoom
 	} from '#lib/components/lyfeeax/IsometricCampusTwin.svelte';
+	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 
 	let { data } = $props();
 
+	type StageMode = '3d' | 'iso';
 	type PreviewFloor = '1' | '2' | '3' | '4' | 'auditorium';
 
+	let stageMode = $state<StageMode>('3d');
 	let previewFloor = $state<PreviewFloor>('1');
 	let previewA11y = $state(false);
 
@@ -83,29 +86,13 @@
 		<div class="alert alert-error home-alert" role="alert">{data.dbError}</div>
 	{/if}
 
-	<section class="hero-split" aria-labelledby="hero-heading">
+	<section class="hero-header" aria-labelledby="hero-heading">
 		<div class="hero-copy">
 			<h1 id="hero-heading">Virtual Campus Twin Gedung A10 Teknik Informatika</h1>
 			<p class="hero-lead">
-				Pantau ketersediaan kelas lantai 1 sampai 4 secara langsung dari database kampus, lakukan
-				check-in QR agar avatar muncul di dalam ruangan, ajukan kelas pengganti bebas bentrok, atau
-				sewa Auditorium A10.
+				Jelajahi Gedung A10 dalam peta 3D interaktif bersama avatar Chibi, pantau ketersediaan kelas
+				lantai 1 sampai 4 secara langsung, lakukan check-in QR, atau ajukan kelas pengganti.
 			</p>
-
-			<dl class="hero-facts" aria-label="Status langsung Gedung A10">
-				<div class="fact-item">
-					<dt>Ruang Kosong Saat Ini</dt>
-					<dd class="font-mono">{openCount} / {rooms.length}</dd>
-				</div>
-				<div class="fact-item">
-					<dt>Mahasiswa Check-in</dt>
-					<dd class="font-mono">{activeCheckinCount}</dd>
-				</div>
-				<div class="fact-item">
-					<dt>Ruang Ramah Kursi Roda</dt>
-					<dd class="font-mono">{accessibleRooms.length}</dd>
-				</div>
-			</dl>
 
 			<div class="hero-actions">
 				<a href="/studio" class="btn btn-primary">Buka Peta Isometric A10</a>
@@ -113,36 +100,91 @@
 			</div>
 		</div>
 
-		<div class="hero-stage">
-			<div class="stage-toolbar">
-				<div class="floor-pills" role="tablist" aria-label="Pratinjau lantai Gedung A10">
-					{#each PREVIEW_FLOORS as fl (fl.id)}
-						<button
-							type="button"
-							role="tab"
-							class="floor-pill"
-							class:is-active={previewFloor === fl.id}
-							aria-selected={previewFloor === fl.id}
-							onclick={() => (previewFloor = fl.id)}
-						>
-							<span>{fl.label}</span>
-							<span class="floor-pill__count font-mono">{floorOpenCount(fl.id)}</span>
-						</button>
-					{/each}
-				</div>
+		<dl class="hero-facts" aria-label="Status langsung Gedung A10">
+			<div class="fact-item">
+				<dt>Ruang Kosong Saat Ini</dt>
+				<dd class="font-mono">{openCount} / {rooms.length}</dd>
+			</div>
+			<div class="fact-item">
+				<dt>Mahasiswa Check-in</dt>
+				<dd class="font-mono">{activeCheckinCount}</dd>
+			</div>
+			<div class="fact-item">
+				<dt>Ruang Ramah Kursi Roda</dt>
+				<dd class="font-mono">{accessibleRooms.length}</dd>
+			</div>
+		</dl>
+	</section>
 
+	<section class="hero-stage" aria-label="Panggung Interaktif Gedung A10">
+		<div class="stage-mode-bar">
+			<div class="mode-tabs" role="tablist" aria-label="Mode Peta Beranda">
 				<button
 					type="button"
-					role="switch"
-					class="a11y-toggle"
-					class:is-on={previewA11y}
-					aria-checked={previewA11y}
-					onclick={() => (previewA11y = !previewA11y)}
+					role="tab"
+					class="mode-tab"
+					class:is-active={stageMode === '3d'}
+					aria-selected={stageMode === '3d'}
+					onclick={() => (stageMode = '3d')}
 				>
-					Jalur Inklusi
+					Peta 3D & Mini-Game Avatar
+				</button>
+				<button
+					type="button"
+					role="tab"
+					class="mode-tab"
+					class:is-active={stageMode === 'iso'}
+					aria-selected={stageMode === 'iso'}
+					onclick={() => (stageMode = 'iso')}
+				>
+					Denah Isometric 2.5D
 				</button>
 			</div>
 
+			{#if stageMode === 'iso'}
+				<div class="stage-toolbar">
+					<div class="floor-pills" role="tablist" aria-label="Pratinjau lantai Gedung A10">
+						{#each PREVIEW_FLOORS as fl (fl.id)}
+							<button
+								type="button"
+								role="tab"
+								class="floor-pill"
+								class:is-active={previewFloor === fl.id}
+								aria-selected={previewFloor === fl.id}
+								onclick={() => (previewFloor = fl.id)}
+							>
+								<span>{fl.label}</span>
+								<span class="floor-pill__count font-mono">{floorOpenCount(fl.id)}</span>
+							</button>
+						{/each}
+					</div>
+
+					<button
+						type="button"
+						role="switch"
+						class="a11y-toggle"
+						class:is-on={previewA11y}
+						aria-checked={previewA11y}
+						onclick={() => (previewA11y = !previewA11y)}
+					>
+						Jalur Inklusi
+					</button>
+				</div>
+			{:else}
+				<p class="stage-mode-note font-mono">
+					A10.glb · Avatar Cowok & Cewek · Kumpulkan 8 Token & 6 Zona
+				</p>
+			{/if}
+		</div>
+
+		{#if stageMode === '3d'}
+			<Campus3DExplorer
+				{rooms}
+				initialAvatar={data.user?.avatar_config}
+				isLoggedIn={Boolean(data.user)}
+				onselectroom={openRoomInTwin}
+			/>
+		{:else}
 			<IsometricCampusTwin
 				{rooms}
 				activeFloor={previewFloor}
@@ -155,7 +197,7 @@
 				Klik salah satu ruangan pada denah di atas untuk langsung membuka detail, QR check-in, dan
 				formulir peminjaman di halaman Peta A10.
 			</p>
-		</div>
+		{/if}
 	</section>
 
 	<section class="quality-band" aria-labelledby="rated-heading">
@@ -400,11 +442,54 @@
 		margin-bottom: -20px;
 	}
 
-	.hero-split {
+	.hero-header {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1.22fr);
-		gap: 32px;
+		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+		gap: 24px;
+		align-items: end;
+	}
+
+	.stage-mode-bar {
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.mode-tabs {
+		display: inline-flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 4px;
+		background: var(--bg-sunken);
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+	}
+
+	.mode-tab {
+		min-height: 36px;
+		padding: 6px 14px;
+		border: 0;
+		border-radius: calc(var(--radius-sm) - 2px);
+		background: transparent;
+		color: var(--text-secondary);
+		font-family: var(--font-sans);
+		font-size: 0.82rem;
+		font-weight: 700;
+		transition:
+			background-color 140ms ease,
+			color 140ms ease;
+	}
+
+	.mode-tab.is-active {
+		background: var(--accent-terracotta);
+		color: var(--text-on-brand);
+	}
+
+	.stage-mode-note {
+		font-size: 0.76rem;
+		color: var(--text-muted);
 	}
 
 	.hero-copy {
@@ -849,7 +934,7 @@
 	}
 
 	@media (max-width: 980px) {
-		.hero-split,
+		.hero-header,
 		.quality-band,
 		.campus-ledger {
 			grid-template-columns: 1fr;
