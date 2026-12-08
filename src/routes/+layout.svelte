@@ -1,13 +1,10 @@
 <script>
 	import '../app.css';
-	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
-	import HeroBanner from '#lib/components/HeroBanner.svelte';
+	import Navbar from '#lib/components/Navbar.svelte';
 	import Footer from '#lib/components/Footer.svelte';
 
 	let { data, children } = $props();
-
-	let isCompact = $derived(page.url.pathname === '/booking');
 </script>
 
 <svelte:head>
@@ -16,7 +13,7 @@
 
 <a class="skip-link" href="#konten-utama">Lompat ke konten utama</a>
 
-<HeroBanner compact={isCompact} user={data.user} />
+<Navbar user={data.user} />
 
 <main id="konten-utama" class="main-content">
 	{@render children()}
@@ -27,5 +24,7 @@
 <style>
 	.main-content {
 		flex: 1;
+		display: flex;
+		flex-direction: column;
 	}
 </style>

@@ -50,7 +50,7 @@ export async function buatSesiLogin(id_pengguna) {
 /** @param {string} id_sesi */
 export async function ambilUserDariSesi(id_sesi) {
 	const [row] = await sql`
-		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi
+		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi, u.xp, u.avatar_config
 		FROM sesi_login s
 		JOIN pengguna u ON u.id_pengguna = s.id_pengguna
 		WHERE s.id_sesi = ${id_sesi}

@@ -14,7 +14,9 @@ export const handle = async ({ event, resolve }) => {
 					email: user.email,
 					nama_lengkap: user.nama_lengkap,
 					peran: user.peran,
-					prodi: user.prodi
+					prodi: user.prodi,
+					xp: user.xp ?? 0,
+					avatar_config: user.avatar_config ?? null
 				};
 			} else {
 				event.cookies.delete(COOKIE_SESI, { path: '/' });

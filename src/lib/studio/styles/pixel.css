@@ -1,0 +1,548 @@
+/* ============================================================================
+   A10 Studio Cozy Chibi-RPG HUD Primitives
+   Crisp rounded frames, tactile RPG button lips, clean readable typography.
+   All motion is transform/opacity only. No excessive blur or neon glow.
+   ========================================================================== */
+
+/* ---------------------------------------------------------------------------
+   Root shell
+--------------------------------------------------------------------------- */
+.studio-root {
+	display: flex;
+	flex-direction: column;
+	min-height: 100vh;
+	width: 100%;
+	font-family: var(--font-body);
+	font-size: 15px;
+	line-height: 1.55;
+	color: var(--ti-text);
+	background: var(--ti-sky-bottom);
+	background-image: linear-gradient(
+		180deg,
+		var(--ti-sky-top) 0%,
+		var(--ti-sky-bottom) 62%,
+		var(--ti-sky-horizon) 100%
+	);
+	image-rendering: auto;
+}
+
+.studio-root *,
+.studio-root *::before,
+.studio-root *::after {
+	box-sizing: border-box;
+}
+
+.studio-root :focus-visible {
+	outline: 3px solid var(--ti-focus);
+	outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   Typography helpers
+--------------------------------------------------------------------------- */
+.font-display {
+	font-family: var(--font-display);
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: 0.01em;
+}
+
+.font-ui {
+	font-family: var(--font-ui);
+	font-weight: 700;
+	line-height: 1.25;
+	letter-spacing: 0.02em;
+}
+
+.font-sub {
+	font-family: var(--font-sub);
+	font-weight: 500;
+	line-height: 1.4;
+}
+
+.font-body {
+	font-family: var(--font-body);
+}
+
+.font-mono {
+	font-family: var(--font-mono);
+	font-variant-ligatures: none;
+}
+
+/* ---------------------------------------------------------------------------
+   Panels
+--------------------------------------------------------------------------- */
+.pixel-panel {
+	position: relative;
+	padding: var(--space-4);
+	border: 2px solid var(--ti-line);
+	border-radius: var(--radius-lg);
+	background: var(--ti-panel);
+	color: var(--ti-text);
+	box-shadow: 0 var(--pixel-shadow-offset) 0 0 var(--ti-shadow);
+}
+
+.pixel-panel--raised {
+	box-shadow: 0 6px 0 0 var(--ti-shadow);
+}
+
+.pixel-panel--inset {
+	border: 2px solid var(--ti-line);
+	border-radius: var(--radius-md);
+	background: var(--ti-panel-alt);
+	box-shadow: inset 0 2px 6px 0 rgb(11 45 107 / 0.08);
+}
+
+/* ---------------------------------------------------------------------------
+   Elevation utilities
+--------------------------------------------------------------------------- */
+.pixel-shadow-sm {
+	box-shadow: 0 3px 0 0 var(--ti-shadow);
+}
+
+.pixel-shadow-md {
+	box-shadow: 0 5px 0 0 var(--ti-shadow);
+}
+
+.pixel-shadow-lg {
+	box-shadow: 0 8px 0 0 var(--ti-shadow);
+}
+
+/* ---------------------------------------------------------------------------
+   Buttons (Tactile RPG button style with clean rounded corners & press lip)
+--------------------------------------------------------------------------- */
+.pixel-btn {
+	--btn-bg: var(--ti-surface);
+	--btn-fg: var(--ti-ink);
+	--btn-edge: var(--ti-surface-sunken);
+	--btn-line: var(--ti-navy);
+	--btn-shadow: var(--ti-shadow);
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	margin: 0;
+	padding: 9px 14px;
+	border: 2px solid var(--btn-line);
+	border-radius: var(--radius-md);
+	background: var(--btn-bg);
+	color: var(--btn-fg);
+	font-family: var(--font-ui);
+	font-size: 0.78rem;
+	font-weight: 700;
+	line-height: 1.1;
+	letter-spacing: 0.02em;
+	text-decoration: none;
+	cursor: pointer;
+	user-select: none;
+	box-shadow:
+		inset 0 -3px 0 0 var(--btn-edge),
+		0 3px 0 0 var(--btn-shadow);
+	transition:
+		transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+		background-color 130ms ease,
+		box-shadow 130ms ease;
+}
+
+.pixel-btn:hover:not(:disabled) {
+	transform: translateY(-1px);
+	box-shadow:
+		inset 0 -3px 0 0 var(--btn-edge),
+		0 4px 0 0 var(--btn-shadow);
+}
+
+.pixel-btn:active:not(:disabled),
+.pixel-btn--pressed {
+	transform: translateY(2px);
+	box-shadow: inset 0 -1px 0 0 var(--btn-edge);
+}
+
+.pixel-btn:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+	transform: none;
+}
+
+.pixel-btn--primary {
+	--btn-bg: var(--ti-blue);
+	--btn-fg: #ffffff;
+	--btn-edge: var(--ti-navy);
+	--btn-line: var(--ti-navy);
+}
+
+.pixel-btn--primary:hover:not(:disabled) {
+	--btn-bg: var(--ti-blue-deep);
+}
+
+.pixel-btn--accent {
+	--btn-bg: var(--ti-orange);
+	--btn-fg: #ffffff;
+	--btn-edge: var(--ti-orange-deep);
+	--btn-line: var(--ti-orange-deep);
+}
+
+.pixel-btn--accent:hover:not(:disabled) {
+	--btn-bg: #ea580c;
+}
+
+.pixel-btn--ghost {
+	--btn-bg: var(--ti-surface-alt);
+	--btn-fg: var(--ti-navy);
+	--btn-edge: transparent;
+	--btn-line: var(--ti-navy);
+	--btn-shadow: transparent;
+}
+
+.pixel-btn--ghost:hover:not(:disabled) {
+	--btn-bg: var(--ti-sky-pale);
+}
+
+.pixel-btn--danger {
+	--btn-bg: #dc2626;
+	--btn-fg: #ffffff;
+	--btn-edge: #991b1b;
+	--btn-line: #7f1d1d;
+}
+
+.pixel-btn--danger:hover:not(:disabled) {
+	--btn-bg: #b91c1c;
+}
+
+.pixel-btn--sm {
+	padding: 6px 11px;
+	border-radius: var(--radius-sm);
+	font-size: 0.72rem;
+	gap: 5px;
+}
+
+.pixel-btn--lg {
+	padding: 13px 20px;
+	font-size: 0.92rem;
+}
+
+/* ---------------------------------------------------------------------------
+   Badges
+--------------------------------------------------------------------------- */
+.pixel-badge {
+	--badge-bg: var(--ti-surface-alt);
+	--badge-fg: var(--ti-ink);
+	--badge-line: var(--ti-navy);
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 9px;
+	border: 1.5px solid var(--badge-line);
+	border-radius: var(--radius-sm);
+	background: var(--badge-bg);
+	color: var(--badge-fg);
+	font-family: var(--font-ui);
+	font-size: 0.68rem;
+	font-weight: 700;
+	line-height: 1.1;
+	letter-spacing: 0.03em;
+	white-space: nowrap;
+}
+
+.pixel-badge--info {
+	--badge-bg: var(--ti-sky-pale);
+	--badge-fg: var(--ti-navy);
+	--badge-line: var(--ti-navy);
+}
+
+.pixel-badge--success {
+	--badge-bg: var(--ti-yellow-soft);
+	--badge-fg: #713f12;
+	--badge-line: var(--ti-gold);
+}
+
+.pixel-badge--warning {
+	--badge-bg: var(--ti-orange-soft);
+	--badge-fg: #7c2d12;
+	--badge-line: var(--ti-orange);
+}
+
+.pixel-badge--danger {
+	--badge-bg: #fee2e2;
+	--badge-fg: #991b1b;
+	--badge-line: #dc2626;
+}
+
+.pixel-badge--neutral {
+	--badge-bg: var(--ti-surface);
+	--badge-fg: var(--ti-ink-muted);
+	--badge-line: rgb(11 45 107 / 0.35);
+}
+
+/* ---------------------------------------------------------------------------
+   Themed scrollbars
+--------------------------------------------------------------------------- */
+.pixel-scroll {
+	overflow: auto;
+	scrollbar-width: thin;
+	scrollbar-color: var(--ti-blue) var(--ti-surface-alt);
+}
+
+.pixel-scroll::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+.pixel-scroll::-webkit-scrollbar-track {
+	background: var(--ti-surface-alt);
+	border-radius: 999px;
+}
+
+.pixel-scroll::-webkit-scrollbar-thumb {
+	background: var(--ti-blue);
+	border-radius: 999px;
+	border: 2px solid var(--ti-surface-alt);
+}
+
+.pixel-scroll::-webkit-scrollbar-thumb:hover {
+	background: var(--ti-orange);
+}
+
+.pixel-scroll::-webkit-scrollbar-corner {
+	background: var(--ti-surface-alt);
+}
+
+/* ---------------------------------------------------------------------------
+   Soft studio backdrop pattern (subtle, non-intrusive)
+--------------------------------------------------------------------------- */
+.pixel-grid-bg {
+	background-image: radial-gradient(circle, var(--ti-grid) 1.5px, transparent 1.5px);
+	background-size: 18px 18px;
+	background-position: 0 0;
+}
+
+/* ---------------------------------------------------------------------------
+   Themed range sliders (PixelSlider renders the markup)
+--------------------------------------------------------------------------- */
+.pixel-slider {
+	display: grid;
+	gap: 6px;
+	font-family: var(--font-ui);
+	font-size: 0.75rem;
+	font-weight: 700;
+	letter-spacing: 0.02em;
+	color: var(--ti-text);
+}
+
+.pixel-slider__label {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+.pixel-slider output {
+	font-family: var(--font-mono);
+	font-size: 0.75rem;
+	color: var(--ti-orange-deep);
+}
+
+.pixel-slider input[type='range'] {
+	appearance: none;
+	-webkit-appearance: none;
+	width: 100%;
+	height: 20px;
+	margin: 0;
+	padding: 0;
+	background: transparent;
+	cursor: pointer;
+}
+
+.pixel-slider input[type='range']::-webkit-slider-runnable-track {
+	height: 10px;
+	border-radius: 999px;
+	border: 1.5px solid var(--ti-navy);
+	background: linear-gradient(
+		90deg,
+		var(--ti-blue) 0 var(--slider-pct, 50%),
+		var(--ti-surface-alt) var(--slider-pct, 50%) 100%
+	);
+}
+
+.pixel-slider input[type='range']::-webkit-slider-thumb {
+	-webkit-appearance: none;
+	appearance: none;
+	width: 18px;
+	height: 18px;
+	margin-top: -5.5px;
+	border: 2px solid var(--ti-navy);
+	border-radius: 50%;
+	background: var(--ti-orange);
+	box-shadow: 0 2px 0 0 var(--ti-shadow);
+}
+
+.pixel-slider input[type='range']::-moz-range-track {
+	height: 10px;
+	border-radius: 999px;
+	border: 1.5px solid var(--ti-navy);
+	background: var(--ti-surface-alt);
+}
+
+.pixel-slider input[type='range']::-moz-range-progress {
+	height: 10px;
+	border-radius: 999px;
+	background: var(--ti-blue);
+}
+
+.pixel-slider input[type='range']::-moz-range-thumb {
+	width: 18px;
+	height: 18px;
+	border: 2px solid var(--ti-navy);
+	border-radius: 50%;
+	background: var(--ti-orange);
+}
+
+.pixel-slider input[type='range']:disabled {
+	opacity: 0.55;
+	cursor: not-allowed;
+}
+
+/* ---------------------------------------------------------------------------
+   Themed tooltips
+--------------------------------------------------------------------------- */
+[data-tooltip] {
+	position: relative;
+}
+
+[data-tooltip]::after {
+	content: attr(data-tooltip);
+	position: absolute;
+	bottom: calc(100% + 8px);
+	left: 50%;
+	z-index: 30;
+	width: max-content;
+	max-width: 220px;
+	padding: 6px 10px;
+	border-radius: var(--radius-sm);
+	background: var(--ti-ink);
+	color: var(--ti-surface);
+	font-family: var(--font-ui);
+	font-size: 0.7rem;
+	line-height: 1.35;
+	text-align: center;
+	white-space: normal;
+	opacity: 0;
+	pointer-events: none;
+	transform: translateX(-50%) translateY(4px);
+	transition:
+		opacity 140ms ease,
+		transform 140ms ease;
+	box-shadow: 0 4px 10px rgb(0 0 0 / 0.25);
+}
+
+[data-tooltip]:hover::after,
+[data-tooltip]:focus-visible::after {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+/* ---------------------------------------------------------------------------
+   Motion utilities (transform/opacity only)
+--------------------------------------------------------------------------- */
+@keyframes pixel-blink {
+	0%,
+	60% {
+		opacity: 1;
+	}
+	61%,
+	100% {
+		opacity: 0.25;
+	}
+}
+
+@keyframes pixel-bob {
+	from {
+		transform: translateY(0);
+	}
+	to {
+		transform: translateY(-4px);
+	}
+}
+
+@keyframes pixel-pop {
+	from {
+		transform: translateY(6px) scale(0.985);
+		opacity: 0;
+	}
+	to {
+		transform: translateY(0) scale(1);
+		opacity: 1;
+	}
+}
+
+@keyframes pixel-slide-in {
+	from {
+		transform: translateX(14px);
+		opacity: 0;
+	}
+	to {
+		transform: translateX(0);
+		opacity: 1;
+	}
+}
+
+.pixel-anim-blink {
+	animation: pixel-blink 1.2s ease-in-out infinite;
+}
+
+.pixel-anim-bob {
+	animation: pixel-bob 2s ease-in-out infinite alternate;
+}
+
+.pixel-anim-pop {
+	animation: pixel-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.pixel-anim-slide {
+	animation: pixel-slide-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ---------------------------------------------------------------------------
+   Art rendering helpers (always smooth auto rendering for chibi/illustrations)
+--------------------------------------------------------------------------- */
+.pixel-art {
+	image-rendering: auto;
+}
+
+.hd-art {
+	image-rendering: auto;
+}
+
+/* ---------------------------------------------------------------------------
+   Touch targets: coarse pointers (phones/tablets) get a 40px minimum hit area.
+--------------------------------------------------------------------------- */
+@media (pointer: coarse) {
+	.studio-root :is(button, [role='tab'], [role='switch'], a, input, textarea, select) {
+		min-height: 40px;
+	}
+
+	.studio-root :is(button, [role='tab'], [role='switch']) {
+		min-width: 40px;
+	}
+}
+
+/* ---------------------------------------------------------------------------
+   Reduced motion: media preference + explicit studio toggle
+--------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+	.studio-root *,
+	.studio-root *::before,
+	.studio-root *::after {
+		animation-duration: 1ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 1ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
+.studio-root[data-motion='reduced'] *,
+.studio-root[data-motion='reduced'] *::before,
+.studio-root[data-motion='reduced'] *::after {
+	animation: none !important;
+	transition: none !important;
+}

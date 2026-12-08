@@ -1,6 +1,7 @@
 <script>
 	let {
 		id,
+		name = undefined,
 		label,
 		type = 'text',
 		value = $bindable(''),
@@ -14,7 +15,7 @@
 	<label for={id}>{label}</label>
 	<input
 		{id}
-		name={id}
+		name={name ?? id}
 		{type}
 		bind:value
 		{placeholder}
@@ -46,12 +47,12 @@
 		width: 100%;
 		min-height: 44px;
 		padding: 10px 14px;
-		border: 1px solid var(--color-border);
+		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-sm);
-		background-color: #ffffff;
+		background-color: var(--bg-surface);
 		font-family: inherit;
 		font-size: 0.92rem;
-		color: var(--color-text);
+		color: var(--text-primary);
 	}
 
 	input:focus {

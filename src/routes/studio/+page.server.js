@@ -1,0 +1,291 @@
+import { fail } from '@sveltejs/kit';
+import { buatPeminjaman } from '#lib/server/booking.js';
+import {
+	bayarInvoiceSandbox,
+	buatSewaSandbox,
+	checkInRuang,
+	checkOutRuang,
+	getCampusSnapshot,
+	postingFeed,
+	selesaikanTiketPerbaikan,
+	simpanAvatarPengguna,
+	simpanUlasan
+} from '#lib/server/lyfeeax.js';
+
+/** @type {import('./$types').PageServerLoad} */
+export async function load({ locals }) {
+	try {
+		const snapshot = await getCampusSnapshot(
+			locals.user?.id_pengguna ?? null,
+			locals.user?.peran ?? null
+		);
+		return {
+			...snapshot,
+			dbError: ''
+		};
+	} catch (err) {
+		console.error('Gagal memuat data Virtual Twin Gedung A10:', err);
+		return {
+			rooms: [],
+			feed: [],
+			leaderboard: [],
+			topRatedRooms: [],
+			todayBookings: [],
+			invoices: [],
+			tickets: [],
+			kelas: [],
+			dbError: 'Tidak dapat memuat data Gedung A10 dari database Neon. Periksa koneksi DATABASE_URL.'
+		};
+	}
+}
+
+export const actions = {
+	checkin: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Silakan masuk akun terlebih dahulu untuk melakukan QR Check-in.' });
+		}
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+		const kode_qr = String(fd.get('kode_qr') ?? '').trim();
+		const status_pesan = String(fd.get('status_pesan') ?? '').trim();
+
+		if (!id_ruang || !kode_qr) {
+			return fail(400, { error: 'Kode QR ruang wajib diisi.' });
+		}
+
+		try {
+			await checkInRuang({
+				id_ruang,
+				id_pengguna: locals.user.id_pengguna,
+				kode_qr,
+				status_pesan
+			});
+			return { success: 'Check-in QR berhasil (+15 XP). Avatar Anda kini tampil di dalam ruangan.' };
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal melakukan check-in ruang.'
+			});
+		}
+	},
+
+	checkout: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Masuk akun diperlukan untuk check-out.' });
+		}
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+
+		try {
+			await checkOutRuang({ id_ruang, id_pengguna: locals.user.id_pengguna });
+			return { success: 'Check-out berhasil (+25 XP). Terima kasih telah menjaga ketertiban ruang.' };
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal melakukan check-out.'
+			});
+		}
+	},
+
+	bookClass: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Silakan masuk akun untuk mengajukan peminjaman ruang kelas.' });
+		}
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+		const id_kelas_raw = String(fd.get('id_kelas') ?? '').trim();
+		const id_kelas = id_kelas_raw ? Number(id_kelas_raw) : null;
+		const jenis = String(fd.get('jenis') ?? 'tambahan');
+		const tanggal = String(fd.get('tanggal') ?? '').trim();
+		const jam_mulai = String(fd.get('jam_mulai') ?? '').trim();
+		const jam_selesai = String(fd.get('jam_selesai') ?? '').trim();
+		const jumlah_mahasiswa = Number(fd.get('jumlah_mahasiswa') || 35);
+		const catatan = String(fd.get('catatan') ?? '').trim();
+
+		if (!id_ruang || !tanggal || !jam_mulai || !jam_selesai || !catatan) {
+			return fail(400, { error: 'Lengkapi tanggal, jam mulai, jam selesai, dan keperluan kuliah.' });
+		}
+		if (jam_selesai <= jam_mulai) {
+			return fail(400, { error: 'Jam selesai harus setelah jam mulai.' });
+		}
+
+		try {
+			await buatPeminjaman({
+				id_ruang,
+				id_kelas,
+				id_pemohon: locals.user.id_pengguna,
+				jenis,
+				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
+				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
+				jumlah_mahasiswa,
+				catatan
+			});
+			return { success: 'Peminjaman ruang kelas berhasil diajukan tanpa bentrok jadwal.' };
+		} catch (err) {
+			const pgErr = /** @type {{ code?: string }} */ (err);
+			if (pgErr?.code === '23P01') {
+				return fail(409, {
+					error: 'Jadwal ruang bentrok di database (btree_gist). Pilih jam atau ruangan lain.'
+				});
+			}
+			return fail(500, { error: 'Gagal menyimpan pengajuan peminjaman ruang.' });
+		}
+	},
+
+	rentRoom: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Silakan masuk akun untuk menyewa Auditorium atau ruang kegiatan.' });
+		}
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+		const nama_acara = String(fd.get('nama_acara') ?? '').trim();
+		const tanggal = String(fd.get('tanggal') ?? '').trim();
+		const jam_mulai = String(fd.get('jam_mulai') ?? '').trim();
+		const jam_selesai = String(fd.get('jam_selesai') ?? '').trim();
+		const jumlah_peserta = Number(fd.get('jumlah_peserta') || 80);
+		const metode_bayar = String(fd.get('metode_bayar') ?? 'QRIS Sandbox');
+
+		if (!id_ruang || !nama_acara || !tanggal || !jam_mulai || !jam_selesai) {
+			return fail(400, { error: 'Lengkapi nama acara, tanggal, dan jam sewa ruang.' });
+		}
+		if (jam_selesai <= jam_mulai) {
+			return fail(400, { error: 'Jam selesai acara harus setelah jam mulai.' });
+		}
+
+		try {
+			const invoice = await buatSewaSandbox({
+				id_ruang,
+				id_penyewa: locals.user.id_pengguna,
+				nama_acara,
+				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
+				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
+				jumlah_peserta,
+				metode_bayar
+			});
+			return {
+				success: `Invoice ${invoice.kode_invoice} berhasil dibuat. Selesaikan simulasi pembayaran di bawah.`,
+				createdInvoice: invoice.kode_invoice
+			};
+		} catch (err) {
+			const pgErr = /** @type {{ code?: string }} */ (err);
+			if (pgErr?.code === '23P01') {
+				return fail(409, {
+					error: 'Jadwal sewa bentrok dengan kegiatan lain di ruangan tersebut.'
+				});
+			}
+			return fail(500, {
+				error: err instanceof Error ? err.message : 'Gagal membuat transaksi sewa ruang.'
+			});
+		}
+	},
+
+	paySandbox: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Masuk akun diperlukan untuk memproses pembayaran sandbox.' });
+		}
+		const fd = await request.formData();
+		const kode_invoice = String(fd.get('kode_invoice') ?? '').trim();
+		if (!kode_invoice) {
+			return fail(400, { error: 'Kode invoice tidak valid.' });
+		}
+
+		try {
+			await bayarInvoiceSandbox({
+				kode_invoice,
+				id_pengguna: locals.user.id_pengguna,
+				peran: locals.user.peran
+			});
+			return {
+				success: `Pembayaran Sandbox ${kode_invoice} LUNAS (+30 XP). Jadwal sewa ruang otomatis disetujui.`
+			};
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal memproses pembayaran sandbox.'
+			});
+		}
+	},
+
+	reviewRoom: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Silakan masuk akun untuk memberi ulasan fasilitas.' });
+		}
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+		const rating = Number(fd.get('rating') || 5);
+		const kondisi_ac = String(fd.get('kondisi_ac') ?? 'baik');
+		const kondisi_proyektor = String(fd.get('kondisi_proyektor') ?? 'baik');
+		const komentar = String(fd.get('komentar') ?? '').trim();
+
+		try {
+			const res = await simpanUlasan({
+				id_ruang,
+				id_pengguna: locals.user.id_pengguna,
+				rating,
+				kondisi_ac,
+				kondisi_proyektor,
+				komentar
+			});
+			const ticketNote = res.tiket_perbaikan
+				? ' Tiket perbaikan fasilitas otomatis dikirim ke Pengelola.'
+				: '';
+			return { success: `Ulasan fasilitas tersimpan (+20 XP).${ticketNote}` };
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal menyimpan ulasan fasilitas.'
+			});
+		}
+	},
+
+	postFeed: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Silakan masuk akun untuk mengirim info ke AX Feed.' });
+		}
+		const fd = await request.formData();
+		const id_ruang_raw = String(fd.get('id_ruang') ?? '').trim();
+		const id_ruang = id_ruang_raw ? Number(id_ruang_raw) : null;
+		const kategori = String(fd.get('kategori') ?? 'info_ruang');
+		const isi = String(fd.get('isi') ?? '').trim();
+
+		try {
+			await postingFeed({
+				id_pengguna: locals.user.id_pengguna,
+				id_ruang,
+				kategori,
+				isi
+			});
+			return { success: 'Kiriman tampil di AX Feed Gedung A10 (+10 XP).' };
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal mengirim ke AX Feed.'
+			});
+		}
+	},
+
+	saveAvatar: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Masuk akun diperlukan untuk menyimpan avatar ke database.' });
+		}
+		const fd = await request.formData();
+		const raw = String(fd.get('avatar_json') ?? '');
+		try {
+			const parsed = JSON.parse(raw);
+			await simpanAvatarPengguna({
+				id_pengguna: locals.user.id_pengguna,
+				avatar_config: parsed
+			});
+			return { success: 'Avatar karakter berhasil diperbarui.' };
+		} catch {
+			return fail(400, { error: 'Format konfigurasi avatar tidak valid.' });
+		}
+	},
+
+	resolveTicket: async ({ request, locals }) => {
+		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+			return fail(403, { error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menutup tiket.' });
+		}
+		const fd = await request.formData();
+		const id_ulasan = Number(fd.get('id_ulasan'));
+		if (!id_ulasan) return fail(400, { error: 'ID tiket tidak valid.' });
+
+		await selesaikanTiketPerbaikan(id_ulasan);
+		return { success: 'Tiket perbaikan fasilitas ditandai selesai.' };
+	}
+};

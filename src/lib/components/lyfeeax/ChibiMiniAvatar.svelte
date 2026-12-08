@@ -1,0 +1,101 @@
+<script lang="ts">
+	import { STAGE_SIZE } from '#lib/studio/data/avatarCatalog.ts';
+	import { placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
+	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
+	import type { AvatarConfig } from '#lib/studio/types.ts';
+
+	interface Props {
+		config?: Partial<AvatarConfig> | Record<string, unknown> | null;
+		size?: number;
+		cropBust?: boolean;
+		label?: string;
+	}
+
+	let { config = null, size = 44, cropBust = true, label = '' }: Props = $props();
+
+	const merged = $derived<AvatarConfig>({
+		...DEFAULT_AVATAR,
+		...(config && typeof config === 'object' ? (config as Partial<AvatarConfig>) : {}),
+		viewAngle:
+			cropBust
+				? 'front'
+				: ((config as Partial<AvatarConfig> | null)?.viewAngle ?? DEFAULT_AVATAR.viewAngle)
+	});
+
+	const layers = $derived(resolveLayers(merged));
+</script>
+
+<span
+	class="mini-avatar"
+	class:is-bust={cropBust}
+	style:--av-size="{size}px"
+	role={label ? 'img' : undefined}
+	aria-label={label || undefined}
+	aria-hidden={label ? undefined : 'true'}
+>
+	<span class="mini-avatar__canvas">
+		{#each layers as layer (layer.id)}
+			{@const place = placementFor(layer, merged)}
+			<img
+				class="mini-avatar__layer"
+				src={layer.src}
+				alt=""
+				width="64"
+				height="96"
+				draggable="false"
+				decoding="async"
+				style:left={`${(place.left / STAGE_SIZE.width) * 100}%`}
+				style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}
+				style:width={`${(place.width / STAGE_SIZE.width) * 100}%`}
+				style:height={`${(place.height / STAGE_SIZE.height) * 100}%`}
+				style:clip-path={place.cropBottomRatio
+					? `inset(0 0 ${place.cropBottomRatio * 100}% 0)`
+					: undefined}
+				style:z-index={layer.z}
+			/>
+		{/each}
+	</span>
+</span>
+
+<style>
+	.mini-avatar {
+		position: relative;
+		display: inline-block;
+		width: var(--av-size, 44px);
+		height: var(--av-size, 44px);
+		border-radius: var(--radius-sm);
+		background-color: var(--bg-sunken);
+		border: 1px solid var(--border-subtle);
+		overflow: hidden;
+		flex-shrink: 0;
+	}
+
+	.mini-avatar:not(.is-bust) {
+		height: calc(var(--av-size, 44px) * 1.5);
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+	}
+
+	.mini-avatar__canvas {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 100%;
+		aspect-ratio: 512 / 768;
+	}
+
+	.mini-avatar.is-bust .mini-avatar__canvas {
+		width: 124%;
+		left: -12%;
+		top: -4%;
+	}
+
+	.mini-avatar__layer {
+		position: absolute;
+		display: block;
+		max-width: none;
+		pointer-events: none;
+		user-select: none;
+	}
+</style>

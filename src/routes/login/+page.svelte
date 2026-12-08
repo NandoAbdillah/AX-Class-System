@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
 
@@ -11,14 +11,15 @@
 </script>
 
 <svelte:head>
-	<title>Masuk | KingClaX</title>
+	<title>Masuk Akun | LyfeeAX UNESA</title>
 </svelte:head>
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="login-title">
-		<h1 id="login-title">Masuk</h1>
+		<h1 id="login-title">Masuk ke LyfeeAX</h1>
 		<p class="auth-subtitle">
-			Masuk menggunakan email kampus dan password Anda
+			Gunakan email kampus UNESA untuk melakukan QR check-in ruang, meminjam kelas, atau mengelola
+			fasilitas Gedung A10.
 		</p>
 
 		{#if form?.error}
@@ -42,7 +43,7 @@
 				label="Email Kampus"
 				type="email"
 				bind:value={email}
-				placeholder="nando@mhs.unesa.ac.id"
+				placeholder="nama@mhs.unesa.ac.id"
 				required
 			/>
 
@@ -51,7 +52,7 @@
 				label="Password"
 				type={showPassword ? 'text' : 'password'}
 				bind:value={password}
-				placeholder="Masukkan password"
+				placeholder="Masukkan password akun"
 				required
 			/>
 
@@ -61,12 +62,12 @@
 			</label>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-				{loading ? 'Memeriksa akun...' : 'Masuk'}
+				{loading ? 'Memeriksa sesi akun...' : 'Masuk ke Peta A10'}
 			</button>
 		</form>
 
 		<p class="auth-footer">
-			Belum punya akun? <a href="/register">Daftar di sini</a>
+			Belum memiliki akun kampus? <a href="/register">Daftar akun baru</a>
 		</p>
 	</section>
 </div>
@@ -81,7 +82,7 @@
 		align-items: center;
 		gap: 8px;
 		font-size: 0.88rem;
-		color: var(--color-muted);
+		color: var(--text-secondary);
 		min-height: 44px;
 		width: fit-content;
 	}
@@ -89,7 +90,7 @@
 	.toggle-row input {
 		width: 18px;
 		height: 18px;
-		accent-color: var(--color-primary);
+		accent-color: var(--brand-cobalt);
 	}
 
 	.submit-btn {

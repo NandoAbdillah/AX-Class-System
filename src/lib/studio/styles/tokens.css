@@ -1,0 +1,115 @@
+/* ============================================================================
+   A10 Studio design tokens
+   Cozy Chibi-RPG campus palette anchored to UNESA navy, sky, orange & gold.
+   ========================================================================== */
+
+:root,
+.studio-root {
+	/* --- Brand palette (authoritative) --- */
+	--ti-navy: #0b2d6b;
+	--ti-blue: #1d63dc;
+	--ti-sky: #4ab3ff;
+	--ti-sky-light: #9bd8ff;
+	--ti-orange: #f97316;
+	--ti-orange-deep: #c2410c;
+	--ti-yellow: #facc15;
+	--ti-gold: #eab308;
+	--ti-ink: #0e1117;
+	--ti-ink-muted: #2b3445;
+	--ti-surface: #fffdf5;
+	--ti-surface-alt: #edf6ff;
+
+	/* --- Derived shades --- */
+	--ti-navy-deep: #071b3f;
+	--ti-blue-deep: #1548a8;
+	--ti-sky-pale: #d6eeff;
+	--ti-orange-soft: #ffd9b8;
+	--ti-yellow-soft: #fef3c7;
+	--ti-surface-sunken: #dce9f5;
+	--ti-ink-soft: #47536b;
+
+	/* --- Semantic aliases --- */
+	--ti-text: var(--ti-ink);
+	--ti-text-muted: var(--ti-ink-muted);
+	--ti-text-inverse: var(--ti-surface);
+	--ti-panel: var(--ti-surface);
+	--ti-panel-alt: var(--ti-surface-alt);
+	--ti-line: var(--ti-navy);
+	--ti-shadow: rgb(11 45 107 / 0.22);
+	--ti-shadow-solid: #0b2d6b;
+	--ti-shadow-soft: #9bd8ff;
+	--ti-focus: var(--ti-orange-deep);
+
+	/* --- Typography (Cozy RPG HUD: crisp & legible, never cramped pixel blocks) --- */
+	--font-display: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+	--font-ui: 'Plus Jakarta Sans', system-ui, sans-serif;
+	--font-sub: 'Fredoka', 'Plus Jakarta Sans', system-ui, sans-serif;
+	--font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono', 'Consolas', monospace;
+
+	/* --- Spacing & Radii --- */
+	--px-unit: 4px;
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 48px;
+
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 14px;
+
+	/* --- RPG tactile chrome --- */
+	--pixel-border: 2px;
+	--pixel-shadow-offset: 4px;
+
+	/* --- Sky / theme defaults (day) --- */
+	--ti-sky-top: #3a9df2;
+	--ti-sky-bottom: #bfe4ff;
+	--ti-sky-horizon: #fff6dc;
+	--ti-grid: rgb(11 45 107 / 0.08);
+	--ti-cloud: #fffdf5;
+	--ti-sun: var(--ti-yellow);
+	--ti-star: var(--ti-yellow);
+}
+
+/* Day: bright UNESA-blue sky with a warm horizon. */
+[data-theme='day'] {
+	--ti-sky-top: #3a9df2;
+	--ti-sky-bottom: #bfe4ff;
+	--ti-sky-horizon: #fff6dc;
+	--ti-grid: rgb(11 45 107 / 0.08);
+	--ti-cloud: #fffdf5;
+	--ti-sun: var(--ti-yellow);
+	--ti-star: var(--ti-yellow);
+	--ti-shadow: rgb(11 45 107 / 0.22);
+	--ti-shadow-solid: #0b2d6b;
+}
+
+/* Sunset: campus golden hour. */
+[data-theme='sunset'] {
+	--ti-sky-top: #ea580c;
+	--ti-sky-bottom: #fbbf24;
+	--ti-sky-horizon: #ffedd5;
+	--ti-grid: rgb(120 53 15 / 0.1);
+	--ti-cloud: #fff7ed;
+	--ti-sun: var(--ti-orange-deep);
+	--ti-star: var(--ti-yellow-soft);
+	--ti-shadow: rgb(124 45 18 / 0.24);
+	--ti-shadow-solid: #7c2d12;
+}
+
+/* Night: navy campus after dark, warm lantern gold stars. */
+[data-theme='night'] {
+	--ti-sky-top: #081a3d;
+	--ti-sky-bottom: #123675;
+	--ti-sky-horizon: #1e4b99;
+	--ti-grid: rgb(155 216 255 / 0.09);
+	--ti-cloud: #cde7ff;
+	--ti-sun: var(--ti-sky-light);
+	--ti-star: var(--ti-yellow);
+	--ti-shadow: rgb(3 14 36 / 0.36);
+	--ti-shadow-solid: #030e24;
+}

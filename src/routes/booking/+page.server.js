@@ -3,46 +3,57 @@ import {
 	buatPeminjaman,
 	getDaftarKelas,
 	getDaftarPeminjaman,
-	getDaftarPengguna,
 	getDaftarRuang,
 	hapusPeminjaman,
 	ubahStatusPeminjaman
 } from '#lib/server/booking.js';
+import {
+	bayarInvoiceSandbox,
+	buatSewaSandbox,
+	getCampusSnapshot,
+	selesaikanTiketPerbaikan
+} from '#lib/server/lyfeeax.js';
 
-export async function load() {
+export async function load({ locals }) {
 	try {
-		const [ruang, pengguna, kelas, peminjaman] = await Promise.all([
+		const [ruang, kelas, peminjaman, snapshot] = await Promise.all([
 			getDaftarRuang(),
-			getDaftarPengguna(),
 			getDaftarKelas(),
-			getDaftarPeminjaman()
+			getDaftarPeminjaman(),
+			getCampusSnapshot(locals.user?.id_pengguna ?? null, locals.user?.peran ?? null)
 		]);
 
 		return {
 			ruang,
-			pengguna,
 			kelas,
 			peminjaman,
+			invoices: snapshot.invoices,
+			tickets: snapshot.tickets,
 			dbError: ''
 		};
 	} catch (err) {
-		console.error('Gagal memuat data booking:', err);
+		console.error('Gagal memuat data jadwal dan sewa LyfeeAX:', err);
 		return {
 			ruang: [],
-			pengguna: [],
 			kelas: [],
 			peminjaman: [],
-			dbError: 'Gagal terhubung ke database Neon. Periksa koneksi internet dan DATABASE_URL.'
+			invoices: [],
+			tickets: [],
+			dbError: 'Gagal terhubung ke database PostgreSQL Neon. Periksa koneksi dan DATABASE_URL.'
 		};
 	}
 }
 
 export const actions = {
-	create: async ({ request }) => {
-		const formData = await request.formData();
+	create: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, {
+				error: 'Silakan masuk akun terlebih dahulu untuk mengajukan peminjaman ruang kelas.'
+			});
+		}
 
+		const formData = await request.formData();
 		const id_ruang = Number(formData.get('id_ruang'));
-		const id_pemohon = Number(formData.get('id_pemohon'));
 		const id_kelas_raw = String(formData.get('id_kelas') ?? '').trim();
 		const id_kelas = id_kelas_raw ? Number(id_kelas_raw) : null;
 		const jenis = String(formData.get('jenis') ?? 'tambahan');
@@ -53,30 +64,27 @@ export const actions = {
 		const jumlah_mahasiswa = jumlah_raw ? Number(jumlah_raw) : null;
 		const catatan = String(formData.get('catatan') ?? '').trim();
 
-		if (!id_ruang || !id_pemohon || !tanggal || !jam_mulai || !jam_selesai || !catatan) {
-			return fail(400, { error: 'Lengkapi semua kolom wajib terlebih dahulu.' });
+		if (!id_ruang || !tanggal || !jam_mulai || !jam_selesai || !catatan) {
+			return fail(400, { error: 'Lengkapi ruang, tanggal, jam mulai, jam selesai, dan keperluan.' });
 		}
 
 		if (jam_selesai <= jam_mulai) {
 			return fail(400, { error: 'Jam selesai harus lebih akhir daripada jam mulai.' });
 		}
 
-		const waktu_mulai = `${tanggal} ${jam_mulai}:00+07`;
-		const waktu_selesai = `${tanggal} ${jam_selesai}:00+07`;
-
 		try {
 			await buatPeminjaman({
 				id_ruang,
 				id_kelas,
-				id_pemohon,
+				id_pemohon: locals.user.id_pengguna,
 				jenis,
-				waktu_mulai,
-				waktu_selesai,
+				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
+				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
 				jumlah_mahasiswa,
 				catatan
 			});
 
-			return { success: 'Pengajuan peminjaman berhasil disimpan ke database Neon.' };
+			return { success: 'Pengajuan peminjaman kelas berhasil disimpan tanpa bentrok jadwal.' };
 		} catch (err) {
 			const pgErr = /** @type {{ code?: string }} */ (err);
 			if (pgErr?.code === '23P01') {
@@ -86,11 +94,92 @@ export const actions = {
 			}
 
 			console.error('Gagal menyimpan peminjaman:', err);
-			return fail(500, { error: 'Gagal menyimpan data ke database.' });
+			return fail(500, { error: 'Gagal menyimpan pengajuan peminjaman ke database.' });
 		}
 	},
 
-	updateStatus: async ({ request }) => {
+	rentRoom: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, {
+				error: 'Silakan masuk akun terlebih dahulu untuk menyewa Auditorium atau ruang kegiatan.'
+			});
+		}
+
+		const fd = await request.formData();
+		const id_ruang = Number(fd.get('id_ruang'));
+		const nama_acara = String(fd.get('nama_acara') ?? '').trim();
+		const tanggal = String(fd.get('tanggal') ?? '').trim();
+		const jam_mulai = String(fd.get('jam_mulai') ?? '').trim();
+		const jam_selesai = String(fd.get('jam_selesai') ?? '').trim();
+		const jumlah_peserta = Number(fd.get('jumlah_peserta') || 80);
+		const metode_bayar = String(fd.get('metode_bayar') ?? 'QRIS Sandbox');
+
+		if (!id_ruang || !nama_acara || !tanggal || !jam_mulai || !jam_selesai) {
+			return fail(400, { error: 'Lengkapi ruang sewa, nama acara, tanggal, dan rentang jam.' });
+		}
+		if (jam_selesai <= jam_mulai) {
+			return fail(400, { error: 'Jam selesai acara harus setelah jam mulai.' });
+		}
+
+		try {
+			const invoice = await buatSewaSandbox({
+				id_ruang,
+				id_penyewa: locals.user.id_pengguna,
+				nama_acara,
+				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
+				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
+				jumlah_peserta,
+				metode_bayar
+			});
+			return {
+				success: `Invoice ${invoice.kode_invoice} diterbitkan. Selesaikan pembayaran Sandbox pada daftar tagihan di bawah.`
+			};
+		} catch (err) {
+			const pgErr = /** @type {{ code?: string }} */ (err);
+			if (pgErr?.code === '23P01') {
+				return fail(409, {
+					error: 'Jadwal sewa bentrok dengan kegiatan lain di ruangan tersebut.'
+				});
+			}
+			return fail(500, {
+				error: err instanceof Error ? err.message : 'Gagal menerbitkan invoice sewa ruang.'
+			});
+		}
+	},
+
+	paySandbox: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { error: 'Masuk akun diperlukan untuk memproses pembayaran sandbox.' });
+		}
+		const fd = await request.formData();
+		const kode_invoice = String(fd.get('kode_invoice') ?? '').trim();
+		if (!kode_invoice) {
+			return fail(400, { error: 'Kode invoice tidak valid.' });
+		}
+
+		try {
+			await bayarInvoiceSandbox({
+				kode_invoice,
+				id_pengguna: locals.user.id_pengguna,
+				peran: locals.user.peran
+			});
+			return {
+				success: `Pembayaran Sandbox ${kode_invoice} berhasil dilunasi (+30 XP). Jadwal sewa otomatis disetujui.`
+			};
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal memproses pelunasan sandbox.'
+			});
+		}
+	},
+
+	updateStatus: async ({ request, locals }) => {
+		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+			return fail(403, {
+				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat mengubah status persetujuan.'
+			});
+		}
+
 		const formData = await request.formData();
 		const id_peminjaman = Number(formData.get('id_peminjaman'));
 		const status = String(formData.get('status') ?? '');
@@ -102,11 +191,13 @@ export const actions = {
 
 		try {
 			await ubahStatusPeminjaman(id_peminjaman, status);
-			return { success: `Status peminjaman #${id_peminjaman} diubah menjadi ${status}.` };
+			return { success: `Status peminjaman #${id_peminjaman} diperbarui menjadi ${status}.` };
 		} catch (err) {
 			const pgErr = /** @type {{ code?: string }} */ (err);
 			if (pgErr?.code === '23P01') {
-				return fail(409, { error: 'Tidak bisa disetujui karena bentrok dengan jadwal aktif lain.' });
+				return fail(409, {
+					error: 'Tidak dapat disetujui karena bentrok dengan jadwal aktif lain.'
+				});
 			}
 
 			console.error('Gagal mengubah status:', err);
@@ -114,7 +205,13 @@ export const actions = {
 		}
 	},
 
-	delete: async ({ request }) => {
+	delete: async ({ request, locals }) => {
+		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+			return fail(403, {
+				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menghapus arsip peminjaman.'
+			});
+		}
+
 		const formData = await request.formData();
 		const id_peminjaman = Number(formData.get('id_peminjaman'));
 
@@ -129,5 +226,20 @@ export const actions = {
 			console.error('Gagal menghapus peminjaman:', err);
 			return fail(500, { error: 'Gagal menghapus data peminjaman.' });
 		}
+	},
+
+	resolveTicket: async ({ request, locals }) => {
+		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+			return fail(403, {
+				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menutup tiket perbaikan.'
+			});
+		}
+
+		const fd = await request.formData();
+		const id_ulasan = Number(fd.get('id_ulasan'));
+		if (!id_ulasan) return fail(400, { error: 'ID tiket tidak valid.' });
+
+		await selesaikanTiketPerbaikan(id_ulasan);
+		return { success: 'Tiket perbaikan fasilitas ditandai selesai.' };
 	}
 };

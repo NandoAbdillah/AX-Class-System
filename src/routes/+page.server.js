@@ -1,23 +1,27 @@
-import { getDaftarPeminjaman, getDaftarRuang } from '#lib/server/booking.js';
+import { getCampusSnapshot } from '#lib/server/lyfeeax.js';
 
-export async function load() {
+export async function load({ locals }) {
 	try {
-		const [ruang, peminjaman] = await Promise.all([
-			getDaftarRuang(),
-			getDaftarPeminjaman()
-		]);
-
+		const snapshot = await getCampusSnapshot(
+			locals.user?.id_pengguna ?? null,
+			locals.user?.peran ?? null
+		);
 		return {
-			ruang,
-			peminjaman,
+			...snapshot,
 			dbError: ''
 		};
 	} catch (err) {
-		console.error('Gagal memuat data beranda:', err);
+		console.error('Gagal memuat ringkasan kampus LyfeeAX:', err);
 		return {
-			ruang: [],
-			peminjaman: [],
-			dbError: 'Tidak dapat terhubung ke database Neon. Periksa koneksi DATABASE_URL.'
+			rooms: [],
+			feed: [],
+			leaderboard: [],
+			topRatedRooms: [],
+			todayBookings: [],
+			invoices: [],
+			tickets: [],
+			kelas: [],
+			dbError: 'Tidak dapat terhubung ke database PostgreSQL Neon. Periksa konfigurasi DATABASE_URL.'
 		};
 	}
 }

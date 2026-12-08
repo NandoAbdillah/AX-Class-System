@@ -36,7 +36,7 @@ export const actions = {
 			const pgErr = /** @type {{ code?: string }} */ (err);
 			if (pgErr?.code === '42703') {
 				return fail(500, {
-					error: 'Kolom password_hash belum ada di tabel pengguna. Jalankan SQL ALTER TABLE di Neon terlebih dahulu.'
+					error: 'Skema tabel pengguna belum lengkap di database Neon.'
 				});
 			}
 
@@ -44,7 +44,7 @@ export const actions = {
 			return fail(500, { error: 'Gagal memeriksa akun ke database Neon.' });
 		}
 
-		throw redirect(303, '/booking');
+		throw redirect(303, '/studio');
 	},
 
 	logout: async ({ cookies }) => {
