@@ -417,6 +417,9 @@ interface FaceMetrics {
 	my: number;
 	eyeRx: number;
 	eyeRy: number;
+	patchRxL: number;
+	patchRxR: number;
+	patchRy: number;
 	skin: string;
 	wideMouthMask: boolean;
 }
@@ -424,23 +427,75 @@ interface FaceMetrics {
 function faceMetricsFor(config: AvatarConfig): FaceMetrics {
 	const skin = skinFor(config);
 	if (is3qAlmamaterFemale(config)) {
-		return { lx: 150, rx: 262, ey: 313, mx: 204, my: 372, eyeRx: 18, eyeRy: 23, skin, wideMouthMask: false };
+		return {
+			lx: 140,
+			rx: 271,
+			ey: 317,
+			mx: 204,
+			my: 372,
+			eyeRx: 19,
+			eyeRy: 24,
+			patchRxL: 28,
+			patchRxR: 41,
+			patchRy: 35,
+			skin,
+			wideMouthMask: false
+		};
 	}
 	if (config.gender === 'female' && config.outfit !== 'almamater') {
-		return { lx: 183, rx: 326, ey: 313, mx: 253, my: 368, eyeRx: 21, eyeRy: 25, skin, wideMouthMask: true };
+		return {
+			lx: 180,
+			rx: 331,
+			ey: 320,
+			mx: 253,
+			my: 368,
+			eyeRx: 22,
+			eyeRy: 26,
+			patchRxL: 42,
+			patchRxR: 42,
+			patchRy: 38,
+			skin,
+			wideMouthMask: true
+		};
 	}
 	if (config.gender === 'female') {
-		return { lx: 191, rx: 317, ey: 310, mx: 256, my: 375, eyeRx: 21, eyeRy: 25, skin, wideMouthMask: false };
+		return {
+			lx: 182,
+			rx: 329,
+			ey: 319,
+			mx: 256,
+			my: 375,
+			eyeRx: 22,
+			eyeRy: 26,
+			patchRxL: 41,
+			patchRxR: 41,
+			patchRy: 37,
+			skin,
+			wideMouthMask: false
+		};
 	}
-	return { lx: 192, rx: 317, ey: 308, mx: 254, my: 366, eyeRx: 21, eyeRy: 25, skin, wideMouthMask: false };
+	return {
+		lx: 182,
+		rx: 329,
+		ey: 315,
+		mx: 254,
+		my: 366,
+		eyeRx: 22,
+		eyeRy: 25,
+		patchRxL: 41,
+		patchRxR: 41,
+		patchRy: 35,
+		skin,
+		wideMouthMask: false
+	};
 }
 
 function expressionSvg(id: string, config: AvatarConfig): string {
 	const m = faceMetricsFor(config);
-	const eyePatch = (cx: number) =>
-		`<ellipse cx="${cx}" cy="${m.ey - 2}" rx="${m.eyeRx + 13}" ry="${m.eyeRy + 12}" fill="${m.skin}"/>`;
+	const eyePatch = (cx: number, isLeft: boolean) =>
+		`<ellipse cx="${cx}" cy="${m.ey}" rx="${isLeft ? m.patchRxL : m.patchRxR}" ry="${m.patchRy}" fill="${m.skin}"/>`;
 	const browPatch = (cx: number) =>
-		`<ellipse cx="${cx}" cy="${m.ey - 38}" rx="28" ry="12" fill="${m.skin}"/>`;
+		`<ellipse cx="${cx}" cy="${m.ey - 44}" rx="30" ry="13" fill="${m.skin}"/>`;
 	const mouthPatch = () =>
 		`<ellipse cx="${m.mx}" cy="${m.my}" rx="${m.wideMouthMask ? 30 : 23}" ry="${m.wideMouthMask ? 19 : 14}" fill="${m.skin}"/>`;
 
@@ -468,17 +523,17 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		case 'expression-happy':
 			return `
 			<g>
-				${eyePatch(m.lx)}
-				${eyePatch(m.rx)}
+				${eyePatch(m.lx, true)}
+				${eyePatch(m.rx, false)}
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 36} Q${m.lx} ${m.ey - 44} ${m.lx + 18} ${m.ey - 34}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
-				<path d="M${m.rx - 18} ${m.ey - 34} Q${m.rx} ${m.ey - 44} ${m.rx + 18} ${m.ey - 36}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 42} Q${m.lx} ${m.ey - 50} ${m.lx + 18} ${m.ey - 40}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.rx - 18} ${m.ey - 40} Q${m.rx} ${m.ey - 50} ${m.rx + 18} ${m.ey - 42}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
 				${chibiEye(m.lx)}
 				${chibiEye(m.rx)}
-				<ellipse cx="${m.lx - 14}" cy="${m.ey + 36}" rx="18" ry="8" fill="${BLUSH}" opacity="0.48"/>
-				<ellipse cx="${m.rx + 14}" cy="${m.ey + 36}" rx="18" ry="8" fill="${BLUSH}" opacity="0.48"/>
+				<ellipse cx="${m.lx - 14}" cy="${m.ey + 31}" rx="18" ry="8" fill="${BLUSH}" opacity="0.48"/>
+				<ellipse cx="${m.rx + 14}" cy="${m.ey + 31}" rx="18" ry="8" fill="${BLUSH}" opacity="0.48"/>
 				<!-- Cheerful open smile -->
 				<path d="M${m.mx - 19} ${m.my - 5} Q${m.mx} ${m.my - 2} ${m.mx + 19} ${m.my - 5} Q${m.mx + 16} ${m.my + 16} ${m.mx} ${m.my + 16} Q${m.mx - 16} ${m.my + 16} ${m.mx - 19} ${m.my - 5} Z" fill="#C94A52" stroke="${OUTLINE}" stroke-width="3.5" stroke-linejoin="round"/>
 				<path d="M${m.mx - 11} ${m.my + 7} Q${m.mx} ${m.my + 2} ${m.mx + 11} ${m.my + 7} Q${m.mx + 6} ${m.my + 14} ${m.mx} ${m.my + 14} Q${m.mx - 6} ${m.my + 14} ${m.mx - 11} ${m.my + 7} Z" fill="#F79DA0"/>
@@ -490,13 +545,13 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		case 'expression-thinking':
 			return `
 			<g>
-				${eyePatch(m.lx)}
-				${eyePatch(m.rx)}
+				${eyePatch(m.lx, true)}
+				${eyePatch(m.rx, false)}
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 34} Q${m.lx} ${m.ey - 44} ${m.lx + 18} ${m.ey - 34}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
-				<path d="M${m.rx - 18} ${m.ey - 42} Q${m.rx} ${m.ey - 36} ${m.rx + 18} ${m.ey - 42}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 40} Q${m.lx} ${m.ey - 50} ${m.lx + 18} ${m.ey - 40}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.rx - 18} ${m.ey - 48} Q${m.rx} ${m.ey - 42} ${m.rx + 18} ${m.ey - 48}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
 				${chibiEye(m.lx, 3, -3)}
 				${chibiEye(m.rx, 3, -3)}
 				<path d="M${m.mx - 10} ${m.my + 2} Q${m.mx} ${m.my - 5} ${m.mx + 10} ${m.my + 2}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
@@ -511,13 +566,13 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		case 'expression-surprised':
 			return `
 			<g>
-				${eyePatch(m.lx)}
-				${eyePatch(m.rx)}
+				${eyePatch(m.lx, true)}
+				${eyePatch(m.rx, false)}
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 38} Q${m.lx} ${m.ey - 50} ${m.lx + 18} ${m.ey - 38}" fill="none" stroke="${OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>
-				<path d="M${m.rx - 18} ${m.ey - 38} Q${m.rx} ${m.ey - 50} ${m.rx + 18} ${m.ey - 38}" fill="none" stroke="${OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 44} Q${m.lx} ${m.ey - 54} ${m.lx + 18} ${m.ey - 44}" fill="none" stroke="${OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>
+				<path d="M${m.rx - 18} ${m.ey - 44} Q${m.rx} ${m.ey - 54} ${m.rx + 18} ${m.ey - 44}" fill="none" stroke="${OUTLINE}" stroke-width="4.2" stroke-linecap="round"/>
 				${chibiEye(m.lx)}
 				${chibiEye(m.rx)}
 				<ellipse cx="${m.mx}" cy="${m.my}" rx="10" ry="12" fill="#B94B4B" stroke="${OUTLINE}" stroke-width="3.5"/>
@@ -534,7 +589,7 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		case 'expression-winking':
 			return `
 			<g>
-				${eyePatch(m.rx)}
+				${eyePatch(m.rx, false)}
 				${mouthPatch()}
 				<path d="M${m.rx - 22} ${m.ey + 4} Q${m.rx} ${m.ey - 16} ${m.rx + 22} ${m.ey + 4}" fill="none" stroke="${OUTLINE}" stroke-width="5.2" stroke-linecap="round"/>
 				<path d="M${m.mx - 14} ${m.my - 2} Q${m.mx - 7} ${m.my + 7} ${m.mx} ${m.my - 1} Q${m.mx + 7} ${m.my + 7} ${m.mx + 14} ${m.my - 2}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -543,12 +598,12 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		case 'expression-focused':
 			return `
 			<g>
-				${eyePatch(m.lx)}
-				${eyePatch(m.rx)}
+				${eyePatch(m.lx, true)}
+				${eyePatch(m.rx, false)}
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 40} L${m.lx + 20} ${m.ey - 30} M${m.rx + 18} ${m.ey - 40} L${m.rx - 20} ${m.ey - 30}" fill="none" stroke="${OUTLINE}" stroke-width="4.5" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 46} L${m.lx + 20} ${m.ey - 38} M${m.rx + 18} ${m.ey - 46} L${m.rx - 20} ${m.ey - 38}" fill="none" stroke="${OUTLINE}" stroke-width="4.5" stroke-linecap="round"/>
 				${chibiEye(m.lx, 0, 0, true)}
 				${chibiEye(m.rx, 0, 0, true)}
 				<path d="M${m.mx - 13} ${m.my + 2} Q${m.mx + 2} ${m.my + 7} ${m.mx + 14} ${m.my - 3}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
@@ -560,24 +615,24 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 32} Q${m.lx} ${m.ey - 40} ${m.lx + 18} ${m.ey - 36}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
-				<path d="M${m.rx - 18} ${m.ey - 36} Q${m.rx} ${m.ey - 40} ${m.rx + 18} ${m.ey - 32}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
-				<ellipse cx="${m.lx - 14}" cy="${m.ey + 36}" rx="22" ry="10" fill="${BLUSH}" opacity="0.65"/>
-				<ellipse cx="${m.rx + 14}" cy="${m.ey + 36}" rx="22" ry="10" fill="${BLUSH}" opacity="0.65"/>
-				<path d="M${m.lx - 22} ${m.ey + 38} l4 -7 M${m.lx - 13} ${m.ey + 38} l4 -7 M${m.rx + 10} ${m.ey + 38} l4 -7 M${m.rx + 19} ${m.ey + 38} l4 -7" stroke="#E06D60" stroke-width="2.5" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 38} Q${m.lx} ${m.ey - 46} ${m.lx + 18} ${m.ey - 42}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
+				<path d="M${m.rx - 18} ${m.ey - 42} Q${m.rx} ${m.ey - 46} ${m.rx + 18} ${m.ey - 38}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
+				<ellipse cx="${m.lx - 14}" cy="${m.ey + 31}" rx="22" ry="10" fill="${BLUSH}" opacity="0.65"/>
+				<ellipse cx="${m.rx + 14}" cy="${m.ey + 31}" rx="22" ry="10" fill="${BLUSH}" opacity="0.65"/>
+				<path d="M${m.lx - 22} ${m.ey + 33} l4 -7 M${m.lx - 13} ${m.ey + 33} l4 -7 M${m.rx + 10} ${m.ey + 33} l4 -7 M${m.rx + 19} ${m.ey + 33} l4 -7" stroke="#E06D60" stroke-width="2.5" stroke-linecap="round"/>
 				<path d="M${m.mx - 12} ${m.my - 1} Q${m.mx - 4} ${m.my + 5} ${m.mx} ${m.my} Q${m.mx + 4} ${m.my + 5} ${m.mx + 12} ${m.my - 1}" fill="none" stroke="${OUTLINE}" stroke-width="3.5" stroke-linecap="round"/>
 			</g>`;
 
 		case 'expression-sad':
 			return `
 			<g>
-				${eyePatch(m.lx)}
-				${eyePatch(m.rx)}
+				${eyePatch(m.lx, true)}
+				${eyePatch(m.rx, false)}
 				${browPatch(m.lx)}
 				${browPatch(m.rx)}
 				${mouthPatch()}
-				<path d="M${m.lx - 18} ${m.ey - 30} Q${m.lx} ${m.ey - 38} ${m.lx + 18} ${m.ey - 40}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
-				<path d="M${m.rx - 18} ${m.ey - 40} Q${m.rx} ${m.ey - 38} ${m.rx + 18} ${m.ey - 30}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.lx - 18} ${m.ey - 38} Q${m.lx} ${m.ey - 44} ${m.lx + 18} ${m.ey - 46}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+				<path d="M${m.rx - 18} ${m.ey - 46} Q${m.rx} ${m.ey - 44} ${m.rx + 18} ${m.ey - 38}" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
 				${chibiEye(m.lx, 0, 2, false, true)}
 				${chibiEye(m.rx, 0, 2, false, true)}
 				<path d="M${m.mx - 11} ${m.my + 5} Q${m.mx} ${m.my - 5} ${m.mx + 11} ${m.my + 5}" fill="none" stroke="${OUTLINE}" stroke-width="3.8" stroke-linecap="round"/>
