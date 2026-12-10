@@ -1155,15 +1155,15 @@
 							: FALLBACK_MB} MB)
 					</span>
 				{:else if glbStatus === 'ready'}
-					<span class="hud-pill hud-pill--ready font-mono">A10.glb Aktif</span>
+					<!-- <span class="hud-pill hud-pill--ready font-mono">A10.glb Aktif</span> -->
 				{:else}
 					<button type="button" class="hud-pill hud-pill--error" onclick={loadBuildingGlb}>
 						Gagal muat GLB · Coba lagi
 					</button>
 				{/if}
-				<span class="hud-pill font-mono hide-sm">
-					X {playerX >= 0 ? '+' : ''}{playerX.toFixed(1)} · Z {playerZ >= 0 ? '+' : ''}{playerZ.toFixed(1)}
-				</span>
+				<!-- <span class="hud-pill font-mono hide-sm"> -->
+					<!-- X {playerX >= 0 ? '+' : ''}{playerX.toFixed(1)} · Z {playerZ >= 0 ? '+' : ''}{playerZ.toFixed(1)} -->
+				<!-- </span> -->
 			</div>
 
 			<div class="hud-top__right">

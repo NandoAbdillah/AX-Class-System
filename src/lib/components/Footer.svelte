@@ -3,12 +3,12 @@
 		<div class="footer-identity">
 			<strong class="footer-brand font-display">LyfeeAX</strong>
 			<p class="footer-note">
-				Virtual Campus Twin Gedung A10 Teknik Informatika, Fakultas Teknik UNESA Ketintang.
+				Virtual Gedung A10 Teknik Informatika, Fakultas Teknik UNESA Ketintang.
 			</p>
 		</div>
 		<nav aria-label="Tautan bawah" class="footer-links">
 			<a href="/">Beranda</a>
-			<a href="/studio">Virtual Twin A10</a>
+			<a href="/studio">Virtual Gedung A10</a>
 			<a href="/booking">Jadwal &amp; Booking</a>
 			<a href="/login">Masuk</a>
 		</nav>

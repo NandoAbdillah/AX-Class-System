@@ -8,7 +8,7 @@
 
 	const navLinks = [
 		{ href: '/', label: 'Beranda' },
-		{ href: '/studio', label: 'Virtual Twin A10' },
+		{ href: '/studio', label: 'Virtual Gedung A10' },
 		{ href: '/booking', label: 'Jadwal & Booking' }
 	];
 

@@ -88,14 +88,14 @@
 
 	<section class="hero-header" aria-labelledby="hero-heading">
 		<div class="hero-copy">
-			<h1 id="hero-heading">Virtual Campus Twin Gedung A10 Teknik Informatika</h1>
+			<h1 id="hero-heading">Virtual Gedung A10 Teknik Informatika Unesa</h1>
 			<p class="hero-lead">
 				Jelajahi Gedung A10 dalam peta 3D interaktif bersama avatar Chibi, pantau ketersediaan kelas
 				lantai 1 sampai 4 secara langsung, lakukan check-in QR, atau ajukan kelas pengganti.
 			</p>
 
 			<div class="hero-actions">
-				<a href="/studio" class="btn btn-primary">Buka Peta Isometric A10</a>
+				<a href="/studio" class="btn btn-primary">Buka Peta A10</a>
 				<a href="/booking" class="btn btn-outline">Kelola Jadwal & Sewa</a>
 			</div>
 		</div>
@@ -127,7 +127,7 @@
 					aria-selected={stageMode === '3d'}
 					onclick={() => (stageMode = '3d')}
 				>
-					Peta 3D & Mini-Game Avatar
+					Peta 3D 
 				</button>
 				<button
 					type="button"
@@ -137,7 +137,7 @@
 					aria-selected={stageMode === 'iso'}
 					onclick={() => (stageMode = 'iso')}
 				>
-					Denah Isometric 2.5D
+					Denah 2.5D
 				</button>
 			</div>
 
@@ -172,7 +172,7 @@
 				</div>
 			{:else}
 				<p class="stage-mode-note font-mono">
-					A10.glb · Avatar Cowok & Cewek · Kumpulkan 8 Token & 6 Zona
+					<!-- A10.glb · Avatar Cowok & Cewek · Kumpulkan 8 Token & 6 Zona -->
 				</p>
 			{/if}
 		</div>

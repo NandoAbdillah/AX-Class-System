@@ -65,10 +65,10 @@
 	<header class="page-head">
 		<div>
 			<h1>Jadwal Kelas, Peminjaman & Sewa Auditorium A10</h1>
-			<p>
+			<!-- <p>
 				Kelola kelas pengganti bebas bentrok (<code class="font-mono">btree_gist</code>) dan
 				simulasi pembayaran sewa ruang kegiatan Gedung A10.
-			</p>
+			</p> -->
 		</div>
 		<a href="/studio" class="btn btn-outline btn-sm">Pilih dari Peta Isometric</a>
 	</header>
