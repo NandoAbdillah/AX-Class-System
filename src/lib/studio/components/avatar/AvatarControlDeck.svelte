@@ -85,6 +85,8 @@
 		};
 	}
 
+	const thumbAvatar = $derived({ ...studio.avatar, viewAngle: 'front' as const });
+
 	function toExpressionItem(item: CatalogItem<ExpressionId>): DeckItem {
 		const real = expressionThumb(studio.avatar.gender, item.id);
 		const tags: AssetTag[] = [...item.tags];
@@ -95,7 +97,7 @@
 			label: item.label,
 			description: item.description,
 			tags,
-			thumb: real ?? overlayDataUrl(`expression-${item.id}`, studio.avatar),
+			thumb: real ?? overlayDataUrl(`expression-${item.id}`, thumbAvatar),
 			thumbKind: real ? 'image' : 'overlay'
 		};
 	}
@@ -111,7 +113,7 @@
 				label: item.label,
 				description: item.description,
 				tags: item.tags,
-				thumb: overlayId ? overlayDataUrl(overlayId, studio.avatar) : basePreview(studio.avatar.gender),
+				thumb: overlayId ? overlayDataUrl(overlayId, thumbAvatar) : basePreview(studio.avatar.gender),
 				thumbKind: overlayId ? 'overlay' : 'image'
 			};
 		})
@@ -124,7 +126,7 @@
 				label: item.label,
 				description: item.description,
 				tags: item.tags,
-				thumb: item.id === 'none' ? null : overlayDataUrl(`glasses-${item.id}`, studio.avatar),
+				thumb: item.id === 'none' ? null : overlayDataUrl(`glasses-${item.id}`, thumbAvatar),
 				thumbKind: 'overlay'
 			})
 		)
@@ -137,7 +139,7 @@
 				label: item.label,
 				description: item.description,
 				tags: item.tags,
-				thumb: item.id === 'none' ? null : overlayDataUrl(`accessory-${item.id}`, studio.avatar),
+				thumb: item.id === 'none' ? null : overlayDataUrl(`accessory-${item.id}`, thumbAvatar),
 				thumbKind: 'overlay'
 			})
 		)
@@ -150,7 +152,7 @@
 				label: item.label,
 				description: item.description,
 				tags: item.tags,
-				thumb: item.id === 'none' ? null : overlayDataUrl(`prop-${item.id}`, studio.avatar),
+				thumb: item.id === 'none' ? null : overlayDataUrl(`prop-${item.id}`, thumbAvatar),
 				thumbKind: 'overlay'
 			})
 		)

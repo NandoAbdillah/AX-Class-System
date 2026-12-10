@@ -113,15 +113,10 @@ export function isFrontOverlayAngle(angle: ViewAngle): boolean {
 	return angle === 'front' || angle === 'three-quarter';
 }
 
-/** True when the current angle hides at least one active front-only overlay. */
+/** True when the current angle hides facial expressions (side/back). */
 export function hasFrontOnlyOverlays(config: AvatarConfig): boolean {
 	if (isFrontOverlayAngle(config.viewAngle)) return false;
-	return (
-		config.hairStyle !== 'natural' ||
-		config.glasses !== 'none' ||
-		config.accessory !== 'none' ||
-		config.prop !== 'none'
-	);
+	return config.expression !== 'neutral';
 }
 
 export type CatalogSource =
@@ -134,16 +129,21 @@ const MANIFEST_OUTFIT: Record<OutfitId, string> = {
 	casual: 'casual'
 };
 
+function usesCustomSideBackHair(hairStyle: HairStyleId): boolean {
+	return hairStyle !== 'natural';
+}
+
 /**
  * Full-body base for front/3-4 uses official full-body chibi renders whenever
  * available so head, sleeves, skirt/shorts, and shoes never clash.
- * Side & back views use official female almamater PNGs or calibrated smooth
- * vector chibi silhouettes paired with the official side/back outfit PNGs.
+ * Side & back views use official female almamater PNGs when hair is unmodified,
+ * or calibrated smooth vector chibi silhouettes paired with the official side/back outfit PNGs.
  */
 export function baseSource(
 	gender: Gender,
 	angle: ViewAngle,
-	outfit: OutfitId = 'almamater'
+	outfit: OutfitId = 'almamater',
+	hairStyle: HairStyleId = 'natural'
 ): CatalogSource {
 	const key = MANIFEST_OUTFIT[outfit];
 
@@ -163,7 +163,7 @@ export function baseSource(
 	}
 
 	// Side / Back
-	if (gender === 'female' && outfit === 'almamater') {
+	if (gender === 'female' && outfit === 'almamater' && !usesCustomSideBackHair(hairStyle)) {
 		const base = assetById(`base.${angle}.female`);
 		if (base) return { kind: 'image', src: base.src, label: base.label };
 	}
@@ -179,9 +179,18 @@ export function baseSource(
  * Separate outfit torso layer is only needed on Side / Back views where the
  * base is a neutral chibi silhouette (front/3-4 full-body renders already wear it).
  */
-export function outfitSource(gender: Gender, outfit: OutfitId, angle: ViewAngle): CatalogSource | null {
+export function outfitSource(
+	gender: Gender,
+	outfit: OutfitId,
+	angle: ViewAngle,
+	hairStyle: HairStyleId = 'natural'
+): CatalogSource | null {
 	if (isFrontOverlayAngle(angle)) return null;
-	if (gender === 'female' && outfit === 'almamater') return null;
+	if (gender === 'female' && outfit === 'almamater') {
+		if (!usesCustomSideBackHair(hairStyle)) return null;
+		const blazer = assetById(`outfit.almamater.${angle}.male`);
+		return blazer ? { kind: 'image', src: blazer.src, label: blazer.label } : null;
+	}
 	const asset = assetById(`outfit.${MANIFEST_OUTFIT[outfit]}.${angle}.${gender}`);
 	return asset ? { kind: 'image', src: asset.src, label: asset.label } : null;
 }
@@ -203,21 +212,13 @@ const MALE_EMOTE: Partial<Record<ExpressionId, string>> = {
 };
 
 export function expressionSource(
-	gender: Gender,
+	_gender: Gender,
 	expression: ExpressionId,
 	angle: ViewAngle
 ): CatalogSource | null {
 	if (!isFrontOverlayAngle(angle)) return null;
 	// Neutral is already baked cleanly into every official full-body chibi render.
 	if (expression === 'neutral') return null;
-
-	const mapped = gender === 'female' ? FEMALE_FACE[expression] : MALE_EMOTE[expression];
-	if (mapped) {
-		const asset = assetById(
-			gender === 'female' ? `expression.face.${mapped}.female` : `expression.${mapped}.male`
-		);
-		if (asset) return { kind: 'image', src: asset.src, label: asset.label };
-	}
 
 	return {
 		kind: 'overlay',
@@ -262,9 +263,12 @@ export function expressionThumb(gender: Gender, expression: ExpressionId): strin
 			? assetById('base.front.female')?.src ?? null
 			: assetById('expression.neutral.male')?.src ?? null;
 	}
-	const source = expressionSource(gender, expression, 'front');
-	if (!source || source.kind !== 'image') return null;
-	return source.src;
+	const mapped = gender === 'female' ? FEMALE_FACE[expression] : MALE_EMOTE[expression];
+	if (!mapped) return null;
+	const asset = assetById(
+		gender === 'female' ? `expression.face.${mapped}.female` : `expression.${mapped}.male`
+	);
+	return asset?.src ?? null;
 }
 
 function pick<T>(list: readonly T[], rng: () => number): T {
@@ -311,6 +315,7 @@ export const LAYER_BOXES = {
 	base: { x: 0, y: 0, w: 512, h: 768 },
 	faceFemale: { x: 13, y: 18, w: 486, h: 486 },
 	faceMale: { x: 28, y: -8, w: 456, h: 456 },
-	outfitSide: { x: 158, y: 396, w: 196, h: 196 },
-	outfitBack: { x: 136, y: 396, w: 240, h: 240 }
+	outfitSide: { x: 132, y: 402, w: 248, h: 176 },
+	outfitBack: { x: 108, y: 394, w: 296, h: 214 },
+	outfitBackLong: { x: 86, y: 382, w: 340, h: 236 }
 } as const satisfies Record<string, StageBox>;

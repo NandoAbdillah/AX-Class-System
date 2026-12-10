@@ -4,7 +4,7 @@
 	import { subscribeFrame } from '../../engine/rafLoop';
 	import { burst, destroy as destroyParticles } from '../../engine/particlePool';
 	import { ANGLE_ITEMS, hasFrontOnlyOverlays, STAGE_SIZE } from '../../data/avatarCatalog';
-	import { placementFor, resolveLayers } from './avatarLayers';
+	import { layerClipPath, placementFor, resolveLayers } from './avatarLayers';
 	import PixelButton from '../pixel/PixelButton.svelte';
 
 	let stageEl: HTMLDivElement | undefined = $state();
@@ -139,9 +139,7 @@
 								style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}
 								style:width={`${(place.width / STAGE_SIZE.width) * 100}%`}
 								style:height={`${(place.height / STAGE_SIZE.height) * 100}%`}
-								style:clip-path={place.cropBottomRatio
-									? `inset(0 0 ${place.cropBottomRatio * 100}% 0)`
-									: undefined}
+								style:clip-path={layerClipPath(place)}
 								style:z-index={layer.z}
 							/>
 						{/each}
@@ -153,7 +151,7 @@
 		<div class="stage__flash" class:is-on={flash} aria-hidden="true"></div>
 
 		{#if hasFrontOnlyOverlays(studio.avatar)}
-			<p class="stage__note font-ui">Aksesori &amp; rambut custom tampil di tampilan Front / 3/4</p>
+			<p class="stage__note font-ui">Ekspresi wajah tampil di tampilan Front / 3/4</p>
 		{/if}
 	</div>
 

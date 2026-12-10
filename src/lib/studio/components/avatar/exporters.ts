@@ -10,7 +10,7 @@
 import type { AvatarConfig } from '../../types';
 import { preloadImage } from '../../engine/assetLoader';
 import { STAGE_SIZE } from '../../data/avatarCatalog';
-import { placementFor, resolveLayers, type ResolvedLayer } from './avatarLayers';
+import { drawLayerToCanvas, placementFor, resolveLayers, type ResolvedLayer } from './avatarLayers';
 
 const SCHEMA = 'a10-avatar-config/v1';
 const PNG_SCALE = 2;
@@ -98,30 +98,7 @@ export async function exportAvatarPng(config: AvatarConfig): Promise<void> {
 		}
 		const place = placementFor(layer, config);
 		context.imageSmoothingEnabled = true;
-		const cropRatio = place.cropBottomRatio ?? 0;
-		if (cropRatio > 0 && image.naturalWidth > 0 && image.naturalHeight > 0) {
-			const sh = image.naturalHeight * (1 - cropRatio);
-			const dh = place.height * (1 - cropRatio);
-			context.drawImage(
-				image,
-				0,
-				0,
-				image.naturalWidth,
-				sh,
-				place.left * PNG_SCALE,
-				place.top * PNG_SCALE,
-				place.width * PNG_SCALE,
-				dh * PNG_SCALE
-			);
-		} else {
-			context.drawImage(
-				image,
-				place.left * PNG_SCALE,
-				place.top * PNG_SCALE,
-				place.width * PNG_SCALE,
-				place.height * PNG_SCALE
-			);
-		}
+		drawLayerToCanvas(context, image, place, PNG_SCALE);
 	}
 
 	const blob = await canvasToBlob(canvas);

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
+import { drawLayerToCanvas, placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
 import { STAGE_SIZE } from '#lib/studio/data/avatarCatalog.ts';
 import { preloadImage } from '#lib/studio/engine/assetLoader.ts';
 import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
@@ -40,31 +40,7 @@ async function renderAngleTexture(
 				continue;
 			}
 			const place = placementFor(layer, config);
-			const cropRatio = place.cropBottomRatio ?? 0;
-
-			if (cropRatio > 0 && image.naturalWidth > 0 && image.naturalHeight > 0) {
-				const sh = image.naturalHeight * (1 - cropRatio);
-				const dh = place.height * (1 - cropRatio);
-				ctx.drawImage(
-					image,
-					0,
-					0,
-					image.naturalWidth,
-					sh,
-					place.left * SPRITE_SCALE,
-					place.top * SPRITE_SCALE,
-					place.width * SPRITE_SCALE,
-					dh * SPRITE_SCALE
-				);
-			} else {
-				ctx.drawImage(
-					image,
-					place.left * SPRITE_SCALE,
-					place.top * SPRITE_SCALE,
-					place.width * SPRITE_SCALE,
-					place.height * SPRITE_SCALE
-				);
-			}
+			drawLayerToCanvas(ctx, image, place, SPRITE_SCALE);
 		}
 	}
 
@@ -112,14 +88,16 @@ export function pickDirectionalView(
 	const rel = normalizeSignedAngle(avatarYaw - cameraAzimuth);
 	const absRel = Math.abs(rel);
 
+	// Side and three-quarter studio assets natively face screen-left (rel < 0),
+	// so flip horizontally when the actor faces screen-right (rel > 0).
 	if (absRel < 0.52) {
 		return { angle: 'front', flipX: false };
 	}
 	if (absRel < 1.32) {
-		return { angle: 'three-quarter', flipX: rel < 0 };
+		return { angle: 'three-quarter', flipX: rel > 0 };
 	}
 	if (absRel < 2.22) {
-		return { angle: 'side', flipX: rel < 0 };
+		return { angle: 'side', flipX: rel > 0 };
 	}
 	return { angle: 'back', flipX: false };
 }

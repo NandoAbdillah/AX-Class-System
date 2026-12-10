@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { STAGE_SIZE } from '#lib/studio/data/avatarCatalog.ts';
-	import { placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
+	import { layerClipPath, placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
 	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import type { AvatarConfig } from '#lib/studio/types.ts';
 
@@ -48,9 +48,7 @@
 				style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}
 				style:width={`${(place.width / STAGE_SIZE.width) * 100}%`}
 				style:height={`${(place.height / STAGE_SIZE.height) * 100}%`}
-				style:clip-path={place.cropBottomRatio
-					? `inset(0 0 ${place.cropBottomRatio * 100}% 0)`
-					: undefined}
+				style:clip-path={layerClipPath(place)}
 				style:z-index={layer.z}
 			/>
 		{/each}
