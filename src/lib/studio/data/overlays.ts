@@ -507,16 +507,14 @@ function expressionSvg(id: string, config: AvatarConfig): string {
 		<ellipse cx="${cx + pupilDx}" cy="${m.ey + 5 + pupilDy}" rx="${rx * 0.68}" ry="${ry * 0.56}" fill="#6F4A3B"/>
 		<circle cx="${cx - rx * 0.34 + pupilDx}" cy="${m.ey - ry * 0.36 + pupilDy}" r="${Math.max(5.5, rx * 0.34)}" fill="#FFFFFF"/>
 		<circle cx="${cx + rx * 0.3 + pupilDx}" cy="${m.ey + ry * 0.28 + pupilDy}" r="${Math.max(3, rx * 0.17)}" fill="#FFFFFF" opacity="0.85"/>
-		${
-			sparkle
+		${sparkle
 				? `<path d="M${cx} ${m.ey - 9} L${cx + 3} ${m.ey - 2} L${cx + 10} ${m.ey} L${cx + 3} ${m.ey + 2} L${cx} ${m.ey + 9} L${cx - 3} ${m.ey + 2} L${cx - 10} ${m.ey} L${cx - 3} ${m.ey - 2} Z" fill="#FDE047"/>`
 				: ''
-		}
-		${
-			watery
+			}
+		${watery
 				? `<ellipse cx="${cx}" cy="${m.ey + ry * 0.62}" rx="${rx * 0.6}" ry="4.5" fill="#BFDBFE" opacity="0.85"/>`
 				: ''
-		}`;
+			}`;
 	};
 
 	switch (id) {
