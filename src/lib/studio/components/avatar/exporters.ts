@@ -70,21 +70,20 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
 	});
 }
 
-/**
- * Draw every resolved layer at 2× on a transparent 1024×1536 canvas and
- * download it. Rejects when a layer image fails to load or the canvas is
- * unavailable; callers surface the error as a PixelToast.
- */
-export async function exportAvatarPng(config: AvatarConfig): Promise<void> {
+/** Render every resolved avatar layer onto an offscreen transparent canvas. */
+export async function renderAvatarCanvas(
+	config: AvatarConfig,
+	scale: number = PNG_SCALE
+): Promise<HTMLCanvasElement> {
 	if (typeof document === 'undefined') {
-		throw new Error('A10 Studio: PNG export requires a browser');
+		throw new Error('LyfeeAX: canvas rendering requires a browser');
 	}
 
 	const canvas = document.createElement('canvas');
-	canvas.width = STAGE_SIZE.width * PNG_SCALE;
-	canvas.height = STAGE_SIZE.height * PNG_SCALE;
+	canvas.width = Math.round(STAGE_SIZE.width * scale);
+	canvas.height = Math.round(STAGE_SIZE.height * scale);
 	const context = canvas.getContext('2d');
-	if (!context) throw new Error('A10 Studio: Canvas 2D is not available');
+	if (!context) throw new Error('LyfeeAX: Canvas 2D is not available');
 
 	context.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -94,13 +93,19 @@ export async function exportAvatarPng(config: AvatarConfig): Promise<void> {
 			image = await preloadImage(layer.src);
 		} catch (error) {
 			const detail = error instanceof Error ? error.message : String(error);
-			throw new Error(`A10 Studio: layer "${layer.id}" failed to load (${detail})`);
+			throw new Error(`LyfeeAX: layer "${layer.id}" failed to load (${detail})`);
 		}
 		const place = placementFor(layer, config);
 		context.imageSmoothingEnabled = true;
-		drawLayerToCanvas(context, image, place, PNG_SCALE);
+		drawLayerToCanvas(context, image, place, scale);
 	}
 
+	return canvas;
+}
+
+/** Draw every resolved layer at 2x on a transparent 1024x1536 canvas and download it. */
+export async function exportAvatarPng(config: AvatarConfig): Promise<void> {
+	const canvas = await renderAvatarCanvas(config, PNG_SCALE);
 	const blob = await canvasToBlob(canvas);
 	const filename = `a10-avatar-${config.gender}-${Date.now()}.png`;
 	downloadBlob(blob, filename);

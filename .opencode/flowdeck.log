@@ -16,3 +16,5 @@
 {"timestamp":"2026-12-08T09:38:06.609Z","event":"idle","phase":null,"detail":"Session is idle. State checkpointed — resume with /fd-resume."}
 {"timestamp":"2026-12-08T09:54:07.688Z","event":"idle","phase":null,"detail":"Session is idle. State checkpointed — resume with /fd-resume."}
 {"timestamp":"2026-12-08T09:55:30.609Z","event":"idle","phase":null,"detail":"Session is idle. State checkpointed — resume with /fd-resume."}
+{"timestamp":"2026-12-11T09:51:59.581Z","event":"error","phase":null,"detail":"Session encountered an error."}
+{"timestamp":"2026-12-11T09:53:09.050Z","event":"error","phase":null,"detail":"Session encountered an error."}

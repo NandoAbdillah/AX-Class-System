@@ -517,12 +517,6 @@
 		margin-bottom: 6px;
 	}
 
-	.page-head p {
-		color: var(--text-muted);
-		font-size: 0.94rem;
-		max-width: 65ch;
-	}
-
 	.booking-grid {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1.32fr);

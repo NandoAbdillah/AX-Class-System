@@ -1625,12 +1625,6 @@
 		color: var(--accent-terracotta);
 	}
 
-	.hud-pill--ready {
-		border-color: var(--state-open);
-		color: var(--state-open);
-		background: var(--state-open-bg);
-	}
-
 	.hud-pill--error {
 		border-color: var(--state-danger);
 		color: var(--state-danger);

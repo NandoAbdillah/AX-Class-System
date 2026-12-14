@@ -1,18 +1,16 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import IsometricCampusTwin, {
-		type TwinRoom
-	} from '#lib/components/lyfeeax/IsometricCampusTwin.svelte';
+	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
+	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
 
 	let { data } = $props();
 
 	type StageMode = '3d' | 'iso';
-	type PreviewFloor = '1' | '2' | '3' | '4' | 'auditorium';
 
-	let stageMode = $state<StageMode>('3d');
-	let previewFloor = $state<PreviewFloor>('1');
+	let stageMode = $state<StageMode>('iso');
+	let previewFloor = $state<FloorKey>('1');
 	let previewA11y = $state(false);
 
 	const rooms = $derived((data.rooms ?? []) as TwinRoom[]);
@@ -21,8 +19,13 @@
 		rooms.reduce((sum, r) => sum + (r.occupants?.length ?? 0), 0)
 	);
 	const accessibleRooms = $derived(rooms.filter((r) => r.ramah_difabel));
+	const featuredAccessibleRooms = $derived(
+		[...accessibleRooms]
+			.sort((a, b) => Number(b.tarif_sewa > 0) - Number(a.tarif_sewa > 0) || b.kapasitas - a.kapasitas)
+			.slice(0, 5)
+	);
 
-	const PREVIEW_FLOORS: { id: PreviewFloor; label: string }[] = [
+	const PREVIEW_FLOORS: { id: FloorKey; label: string }[] = [
 		{ id: '1', label: 'Lantai 1' },
 		{ id: '2', label: 'Lantai 2' },
 		{ id: '3', label: 'Lantai 3' },
@@ -37,11 +40,11 @@
 		cari_tim: 'Cari Tim'
 	};
 
-	function floorOpenCount(floorId: PreviewFloor): number {
+	function floorOpenCount(floorId: FloorKey): number {
 		const subset =
 			floorId === 'auditorium'
 				? rooms.filter((r) => r.tipe_ruang === 'auditorium')
-				: rooms.filter((r) => String(r.lantai) === floorId && r.tipe_ruang !== 'auditorium');
+				: rooms.filter((r) => String(r.lantai) === floorId);
 		return subset.filter((r) => r.status_ruang === 'kosong').length;
 	}
 
@@ -123,21 +126,21 @@
 					type="button"
 					role="tab"
 					class="mode-tab"
-					class:is-active={stageMode === '3d'}
-					aria-selected={stageMode === '3d'}
-					onclick={() => (stageMode = '3d')}
+					class:is-active={stageMode === 'iso'}
+					aria-selected={stageMode === 'iso'}
+					onclick={() => (stageMode = 'iso')}
 				>
-					Peta 3D 
+					Diorama Lantai 3D
 				</button>
 				<button
 					type="button"
 					role="tab"
 					class="mode-tab"
-					class:is-active={stageMode === 'iso'}
-					aria-selected={stageMode === 'iso'}
-					onclick={() => (stageMode = 'iso')}
+					class:is-active={stageMode === '3d'}
+					aria-selected={stageMode === '3d'}
+					onclick={() => (stageMode = '3d')}
 				>
-					Denah 2.5D
+					Eksterior 3D A10
 				</button>
 			</div>
 
@@ -172,7 +175,7 @@
 				</div>
 			{:else}
 				<p class="stage-mode-note font-mono">
-					<!-- A10.glb · Avatar Cowok & Cewek · Kumpulkan 8 Token & 6 Zona -->
+					Eksterior Gedung A10 Teknik Informatika UNESA
 				</p>
 			{/if}
 		</div>
@@ -185,17 +188,18 @@
 				onselectroom={openRoomInTwin}
 			/>
 		{:else}
-			<IsometricCampusTwin
+			<FloorDiorama3D
 				{rooms}
 				activeFloor={previewFloor}
 				accessibilityMode={previewA11y}
+				avatarConfig={data.user?.avatar_config ?? null}
 				compact={true}
 				onselectroom={openRoomInTwin}
 			/>
 
 			<p class="stage-caption">
-				Klik salah satu ruangan pada denah di atas untuk langsung membuka detail, QR check-in, dan
-				formulir peminjaman di halaman Peta A10.
+				Seret untuk memutar diorama 3D Gedung A10, atau klik ruangan untuk masuk bersama avatar
+				Anda di halaman Peta 3D A10.
 			</p>
 		{/if}
 	</section>
@@ -266,7 +270,7 @@
 			</p>
 
 			<ul class="spec-list">
-				{#each accessibleRooms as aRoom (aRoom.id_ruang)}
+				{#each featuredAccessibleRooms as aRoom (aRoom.id_ruang)}
 					<li class="spec-item">
 						<div>
 							<div class="spec-item__head">
@@ -933,7 +937,7 @@
 		color: var(--brand-cobalt);
 	}
 
-	@media (max-width: 980px) {
+	@media (max-width: 1080px) {
 		.hero-header,
 		.quality-band,
 		.campus-ledger {
@@ -941,7 +945,12 @@
 		}
 	}
 
-	@media (max-width: 560px) {
+	@media (max-width: 680px) {
+		.home-shell {
+			padding-top: 18px;
+			gap: 28px;
+		}
+
 		.hero-facts {
 			grid-template-columns: 1fr;
 		}
