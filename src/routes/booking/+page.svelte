@@ -21,9 +21,20 @@
 		data.user?.peran === 'admin' || data.user?.peran === 'dosen'
 	);
 
+	const bookableRooms = $derived(
+		(data.ruang ?? []).filter(
+			(r: Record<string, any>) =>
+				r.tipe_ruang !== 'fasilitas' && r.tipe_ruang !== 'dosen' && Number(r.lantai) !== 2
+		)
+	);
+
 	const rentableRooms = $derived(
 		(data.ruang ?? []).filter(
-			(r: Record<string, any>) => Number(r.tarif_sewa ?? 0) > 0 || r.tipe_ruang === 'auditorium'
+			(r: Record<string, any>) =>
+				(Number(r.tarif_sewa ?? 0) > 0 || r.tipe_ruang === 'auditorium') &&
+				r.tipe_ruang !== 'fasilitas' &&
+				r.tipe_ruang !== 'dosen' &&
+				Number(r.lantai) !== 2
 		)
 	);
 
@@ -139,7 +150,7 @@
 					<div class="field">
 						<label for="id_ruang">Ruang Kelas / Laboratorium</label>
 						<select id="id_ruang" name="id_ruang" required>
-							{#each data.ruang as r}
+							{#each bookableRooms as r}
 								<option value={r.id_ruang}>
 									{r.kode_ruang} · {r.nama_ruang} (Lt. {r.lantai}, {r.kapasitas} kursi)
 								</option>
@@ -342,7 +353,7 @@
 									<form method="POST" action="?/paySandbox" use:enhance>
 										<input type="hidden" name="kode_invoice" value={inv.kode_invoice} />
 										<button type="submit" class="btn btn-secondary btn-sm">
-											Simulasikan Bayar Lunas
+											Konfirmasi Pembayaran
 										</button>
 									</form>
 								{/if}

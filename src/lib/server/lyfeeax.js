@@ -434,52 +434,87 @@ export async function buatSewaSandbox({
 	jumlah_peserta,
 	metode_bayar
 }) {
+	const startMs = Date.parse(waktu_mulai);
+	const endMs = Date.parse(waktu_selesai);
+	if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+		throw Object.assign(new Error('Rentang waktu sewa tidak valid.'), { statusCode: 400 });
+	}
+	if (startMs < Date.now() - 5 * 60 * 1000) {
+		throw Object.assign(new Error('Tanggal dan jam mulai acara sudah terlewat.'), { statusCode: 400 });
+	}
+
 	const [room] = await sql`
-		SELECT id_ruang, kode_ruang, tarif_sewa
+		SELECT id_ruang, kode_ruang, lantai, kapasitas, tipe_ruang, tarif_sewa
 		FROM ruang
 		WHERE id_ruang = ${id_ruang} AND aktif = TRUE
 		LIMIT 1
 	`;
 	if (!room) {
-		throw new Error('Ruang sewa tidak ditemukan.');
+		throw Object.assign(new Error('Ruang sewa tidak ditemukan.'), { statusCode: 400 });
+	}
+	if (Number(room.lantai) === 2 || room.tipe_ruang === 'dosen') {
+		throw Object.assign(new Error('Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat disewa.'), {
+			statusCode: 400
+		});
+	}
+	if (room.tipe_ruang === 'fasilitas') {
+		throw Object.assign(new Error(`Ruang ${room.kode_ruang} tidak tersedia untuk penyewaan acara.`), {
+			statusCode: 400
+		});
+	}
+	if (!Number.isFinite(jumlah_peserta) || jumlah_peserta < 1) {
+		throw Object.assign(new Error('Estimasi peserta acara minimal 1 orang.'), { statusCode: 400 });
+	}
+	if (jumlah_peserta > Number(room.kapasitas)) {
+		throw Object.assign(
+			new Error(
+				`Estimasi peserta (${jumlah_peserta}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
+			),
+			{ statusCode: 400 }
+		);
 	}
 
-	const nominal = room.tarif_sewa > 0 ? room.tarif_sewa : 250000;
+	const nominal = Number(room.tarif_sewa) > 0 ? Number(room.tarif_sewa) : 250000;
 	const kode_invoice = `INV-AX-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString('hex').toUpperCase()}`;
 
-	const [booking] = await sql`
-		INSERT INTO peminjaman (
-			id_ruang,
-			id_pemohon,
-			jenis,
-			status,
-			rentang_waktu,
-			jumlah_mahasiswa,
-			catatan
-		)
-		VALUES (
-			${id_ruang},
-			${id_penyewa},
-			'tambahan',
-			'menunggu_tu',
-			tstzrange(${waktu_mulai}::timestamptz, ${waktu_selesai}::timestamptz, '[)'),
-			${jumlah_peserta || 40},
-			${`Sewa kegiatan: ${nama_acara} (${kode_invoice})`}
-		)
-		RETURNING id_peminjaman
-	`;
+	const invoice = await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const [booking] = await q`
+			INSERT INTO peminjaman (
+				id_ruang,
+				id_pemohon,
+				jenis,
+				status,
+				rentang_waktu,
+				jumlah_mahasiswa,
+				catatan
+			)
+			VALUES (
+				${id_ruang},
+				${id_penyewa},
+				'tambahan',
+				'menunggu_tu',
+				tstzrange(${waktu_mulai}::timestamptz, ${waktu_selesai}::timestamptz, '[)'),
+				${jumlah_peserta || 40},
+				${`Sewa kegiatan: ${nama_acara} (${kode_invoice})`}
+			)
+			RETURNING id_peminjaman
+		`;
 
-	const [invoice] = await sql`
-		INSERT INTO transaksi_sewa (
-			kode_invoice, id_peminjaman, id_ruang, id_penyewa,
-			nama_acara, nominal, metode_bayar, status_bayar
-		)
-		VALUES (
-			${kode_invoice}, ${booking.id_peminjaman}, ${id_ruang}, ${id_penyewa},
-			${nama_acara.trim().slice(0, 120)}, ${nominal}, ${metode_bayar}, 'menunggu'
-		)
-		RETURNING id_transaksi, kode_invoice, nominal, metode_bayar
-	`;
+		const [created] = await q`
+			INSERT INTO transaksi_sewa (
+				kode_invoice, id_peminjaman, id_ruang, id_penyewa,
+				nama_acara, nominal, metode_bayar, status_bayar
+			)
+			VALUES (
+				${kode_invoice}, ${booking.id_peminjaman}, ${id_ruang}, ${id_penyewa},
+				${nama_acara.trim().slice(0, 120)}, ${nominal}, ${metode_bayar}, 'menunggu'
+			)
+			RETURNING id_transaksi, kode_invoice, nominal, metode_bayar
+		`;
+
+		return created;
+	});
 
 	return invoice;
 }

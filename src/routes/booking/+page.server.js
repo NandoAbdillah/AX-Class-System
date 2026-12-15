@@ -39,7 +39,7 @@ export async function load({ locals }) {
 			peminjaman: [],
 			invoices: [],
 			tickets: [],
-			dbError: 'Gagal terhubung ke database PostgreSQL Neon. Periksa koneksi dan DATABASE_URL.'
+			dbError: 'Tidak dapat memuat jadwal dan data ruangan saat ini. Silakan coba beberapa saat lagi.'
 		};
 	}
 }
@@ -77,6 +77,7 @@ export const actions = {
 				id_ruang,
 				id_kelas,
 				id_pemohon: locals.user.id_pengguna,
+				peran: locals.user.peran,
 				jenis,
 				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
 				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
@@ -86,15 +87,18 @@ export const actions = {
 
 			return { success: 'Pengajuan peminjaman kelas berhasil disimpan tanpa bentrok jadwal.' };
 		} catch (err) {
-			const pgErr = /** @type {{ code?: string }} */ (err);
+			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
 				return fail(409, {
-					error: 'Jadwal bentrok di database (aturan cegah_bentrok_ruang). Pilih ruang atau jam lain.'
+					error: 'Jadwal ruangan bentrok dengan kelas lain. Pilih ruang atau jam berbeda.'
 				});
+			}
+			if (pgErr?.statusCode === 400 && err instanceof Error) {
+				return fail(400, { error: err.message });
 			}
 
 			console.error('Gagal menyimpan peminjaman:', err);
-			return fail(500, { error: 'Gagal menyimpan pengajuan peminjaman ke database.' });
+			return fail(500, { error: 'Gagal menyimpan pengajuan peminjaman.' });
 		}
 	},
 
@@ -112,7 +116,7 @@ export const actions = {
 		const jam_mulai = String(fd.get('jam_mulai') ?? '').trim();
 		const jam_selesai = String(fd.get('jam_selesai') ?? '').trim();
 		const jumlah_peserta = Number(fd.get('jumlah_peserta') || 80);
-		const metode_bayar = String(fd.get('metode_bayar') ?? 'QRIS Sandbox');
+		const metode_bayar = String(fd.get('metode_bayar') ?? 'QRIS');
 
 		if (!id_ruang || !nama_acara || !tanggal || !jam_mulai || !jam_selesai) {
 			return fail(400, { error: 'Lengkapi ruang sewa, nama acara, tanggal, dan rentang jam.' });
@@ -132,29 +136,32 @@ export const actions = {
 				metode_bayar
 			});
 			return {
-				success: `Invoice ${invoice.kode_invoice} diterbitkan. Selesaikan pembayaran Sandbox pada daftar tagihan di bawah.`
+				success: `Tagihan ${invoice.kode_invoice} diterbitkan. Selesaikan pembayaran pada daftar tagihan di sebelah.`
 			};
 		} catch (err) {
-			const pgErr = /** @type {{ code?: string }} */ (err);
+			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
 				return fail(409, {
 					error: 'Jadwal sewa bentrok dengan kegiatan lain di ruangan tersebut.'
 				});
 			}
+			if (pgErr?.statusCode === 400 && err instanceof Error) {
+				return fail(400, { error: err.message });
+			}
 			return fail(500, {
-				error: err instanceof Error ? err.message : 'Gagal menerbitkan invoice sewa ruang.'
+				error: err instanceof Error ? err.message : 'Gagal menerbitkan tagihan sewa ruang.'
 			});
 		}
 	},
 
 	paySandbox: async ({ request, locals }) => {
 		if (!locals.user) {
-			return fail(401, { error: 'Masuk akun diperlukan untuk memproses pembayaran sandbox.' });
+			return fail(401, { error: 'Masuk akun diperlukan untuk memproses pembayaran.' });
 		}
 		const fd = await request.formData();
 		const kode_invoice = String(fd.get('kode_invoice') ?? '').trim();
 		if (!kode_invoice) {
-			return fail(400, { error: 'Kode invoice tidak valid.' });
+			return fail(400, { error: 'Kode tagihan tidak valid.' });
 		}
 
 		try {
@@ -164,11 +171,11 @@ export const actions = {
 				peran: locals.user.peran
 			});
 			return {
-				success: `Pembayaran Sandbox ${kode_invoice} berhasil dilunasi (+30 XP). Jadwal sewa otomatis disetujui.`
+				success: `Pembayaran tagihan ${kode_invoice} berhasil dilunasi (+30 XP). Jadwal sewa otomatis disetujui.`
 			};
 		} catch (err) {
 			return fail(400, {
-				error: err instanceof Error ? err.message : 'Gagal memproses pelunasan sandbox.'
+				error: err instanceof Error ? err.message : 'Gagal memproses pelunasan tagihan.'
 			});
 		}
 	},
@@ -221,7 +228,7 @@ export const actions = {
 
 		try {
 			await hapusPeminjaman(id_peminjaman);
-			return { success: `Peminjaman #${id_peminjaman} berhasil dihapus dari database.` };
+			return { success: `Peminjaman #${id_peminjaman} berhasil dihapus.` };
 		} catch (err) {
 			console.error('Gagal menghapus peminjaman:', err);
 			return fail(500, { error: 'Gagal menghapus data peminjaman.' });

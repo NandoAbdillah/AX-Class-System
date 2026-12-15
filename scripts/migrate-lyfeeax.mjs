@@ -259,10 +259,10 @@ async function migrate() {
 		},
 		{
 			kode: 'A10.01.05',
-			nama: 'Gudang Sekre A10.01.05',
+			nama: 'Gudang A10.01.05',
 			lantai: 1,
 			kapasitas: 10,
-			fasilitas: ['Rak Inventaris HMP', 'Kunci Akses Pengurus'],
+			fasilitas: ['Rak Inventaris', 'Kunci Akses Pengurus'],
 			qr: 'qr_a10_01_05',
 			tipe: 'fasilitas',
 			difabel: true,
@@ -272,15 +272,28 @@ async function migrate() {
 		},
 		{
 			kode: 'A10.01.06',
-			nama: 'Sekre Himpunan A10.01.06',
+			nama: 'Sekretariat A10.01.06',
 			lantai: 1,
 			kapasitas: 24,
-			fasilitas: ['Meja Rapat Himpunan', 'AC', 'Stopkontak', 'Whiteboard'],
+			fasilitas: ['Meja Rapat Sekretariat', 'AC', 'Stopkontak', 'Whiteboard'],
 			qr: 'qr_a10_01_06',
 			tipe: 'fasilitas',
 			difabel: true,
 			tarif: 0,
 			px: 5,
+			py: 2
+		},
+		{
+			kode: 'A10.01.07',
+			nama: 'Biro A10.01.07',
+			lantai: 1,
+			kapasitas: 16,
+			fasilitas: ['Meja Kerja Biro', 'Lemari Arsip', 'AC', 'Akses Kursi Roda'],
+			qr: 'qr_a10_01_07',
+			tipe: 'fasilitas',
+			difabel: true,
+			tarif: 0,
+			px: 6,
 			py: 2
 		},
 		{
@@ -293,7 +306,7 @@ async function migrate() {
 			tipe: 'fasilitas',
 			difabel: true,
 			tarif: 0,
-			px: 6,
+			px: 7,
 			py: 2
 		},
 

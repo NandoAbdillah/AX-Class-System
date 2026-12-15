@@ -89,6 +89,15 @@
 		rooms.find((r) => r.id_ruang === selectedRoomId) ?? activeFloorRooms[0] ?? rooms[0] ?? null
 	);
 
+	const selectedRoomBookable = $derived(
+		Boolean(
+			selectedRoom &&
+				Number(selectedRoom.lantai) !== 2 &&
+				selectedRoom.tipe_ruang !== 'dosen' &&
+				selectedRoom.tipe_ruang !== 'fasilitas'
+		)
+	);
+
 	const effectiveAvatar = $derived(data.user?.avatar_config ?? localAvatar ?? DEFAULT_AVATAR);
 
 	const userCheckedInHere = $derived(
@@ -682,10 +691,21 @@
 								{:else if roomActionTab === 'booking'}
 									<div class="action-section">
 										<h3>Booking Kelas Kuliah (Gratis)</h3>
-										<p class="helper-copy">
-											Jadwal otomatis dicek agar tidak bentrok dengan kelas lain.
-										</p>
-										{#if !data.user}
+										{#if !selectedRoomBookable}
+											<div class="login-prompt">
+												<p>
+													{#if Number(selectedRoom.lantai) === 2 || selectedRoom.tipe_ruang === 'dosen'}
+														Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat dibooking.
+													{:else}
+														Ruang ini merupakan area fasilitas (gudang, sekretariat, biro, atau utilitas) dan tidak dapat dibooking.
+													{/if}
+												</p>
+											</div>
+										{:else}
+											<p class="helper-copy">
+												Jadwal otomatis dicek agar tidak bentrok dengan kelas lain.
+											</p>
+											{#if !data.user}
 											<div class="login-prompt">
 												<p>Masuk akun mahasiswa, PJ Kelas, atau dosen untuk mengajukan kelas.</p>
 												<a href="/login" class="btn btn-primary btn-sm">Masuk Akun</a>
@@ -750,18 +770,30 @@
 													{submitting ? 'Memeriksa Bentrok...' : `Ajukan ${selectedRoom.kode_ruang}`}
 												</button>
 											</form>
+											{/if}
 										{/if}
 									</div>
 								{:else if roomActionTab === 'sewa'}
 									<div class="action-section">
 										<h3>Sewa Auditorium &amp; Ruang Kegiatan</h3>
-										<div class="tariff-banner">
-											<span>Tarif Sewa</span>
-											<strong class="font-mono">
-												{formatRupiah(selectedRoom.tarif_sewa > 0 ? selectedRoom.tarif_sewa : 250000)} / sesi
-											</strong>
-										</div>
-										{#if !data.user}
+										{#if !selectedRoomBookable}
+											<div class="login-prompt">
+												<p>
+													{#if Number(selectedRoom.lantai) === 2 || selectedRoom.tipe_ruang === 'dosen'}
+														Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat disewa.
+													{:else}
+														Ruang ini merupakan area fasilitas (gudang, sekretariat, biro, atau utilitas) dan tidak dapat disewa.
+													{/if}
+												</p>
+											</div>
+										{:else}
+											<div class="tariff-banner">
+												<span>Tarif Sewa</span>
+												<strong class="font-mono">
+													{formatRupiah(selectedRoom.tarif_sewa > 0 ? selectedRoom.tarif_sewa : 250000)} / sesi
+												</strong>
+											</div>
+											{#if !data.user}
 											<div class="login-prompt">
 												<p>Masuk akun untuk mengajukan sewa dan menerbitkan tagihan.</p>
 												<a href="/login" class="btn btn-primary btn-sm">Masuk Akun</a>
@@ -833,13 +865,14 @@
 																<form method="POST" action="?/paySandbox" use:enhance>
 																	<input type="hidden" name="kode_invoice" value={inv.kode_invoice} />
 																	<button type="submit" class="btn btn-secondary btn-sm full-width">
-																		Simulasikan Bayar Lunas (+30 XP)
+																		Konfirmasi Pembayaran (+30 XP)
 																	</button>
 																</form>
 															{/if}
 														</div>
 													{/each}
 												</div>
+											{/if}
 											{/if}
 										{/if}
 									</div>

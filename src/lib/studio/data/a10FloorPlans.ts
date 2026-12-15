@@ -239,13 +239,13 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 	},
 	{
 		kode_ruang: 'A10.01.05',
-		nama_ruang: 'Gudang Sekre A10.01.05',
+		nama_ruang: 'Gudang A10.01.05',
 		lantai: 1,
 		tipe_ruang: 'fasilitas',
 		kapasitas: 10,
 		ramah_difabel: true,
 		tarif_sewa: 0,
-		fasilitas: ['Rak Inventaris HMP', 'Kunci Akses Pengurus'],
+		fasilitas: ['Rak Inventaris', 'Kunci Akses Pengurus'],
 		kunci_qr: 'qr_a10_01_05',
 		posisi_x: 4,
 		posisi_y: 2,
@@ -255,19 +255,35 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 	},
 	{
 		kode_ruang: 'A10.01.06',
-		nama_ruang: 'Sekre Himpunan A10.01.06',
+		nama_ruang: 'Sekretariat A10.01.06',
 		lantai: 1,
 		tipe_ruang: 'fasilitas',
 		kapasitas: 24,
 		ramah_difabel: true,
 		tarif_sewa: 0,
-		fasilitas: ['Meja Rapat Himpunan', 'AC', 'Stopkontak', 'Whiteboard'],
+		fasilitas: ['Meja Rapat Sekretariat', 'AC', 'Stopkontak', 'Whiteboard'],
 		kunci_qr: 'qr_a10_01_06',
 		posisi_x: 5,
 		posisi_y: 2,
 		furniture: 'sekre',
 		bounds: { x: -5.8, z: 12.6, w: 3.2, d: 2.8 },
 		door: { x: -7.4, z: 12.2, side: 'w' }
+	},
+	{
+		kode_ruang: 'A10.01.07',
+		nama_ruang: 'Biro A10.01.07',
+		lantai: 1,
+		tipe_ruang: 'fasilitas',
+		kapasitas: 16,
+		ramah_difabel: true,
+		tarif_sewa: 0,
+		fasilitas: ['Meja Kerja Biro', 'Lemari Arsip', 'AC', 'Akses Kursi Roda'],
+		kunci_qr: 'qr_a10_01_07',
+		posisi_x: 6,
+		posisi_y: 2,
+		furniture: 'sekre',
+		bounds: { x: -8.55, z: 11.4, w: 2.3, d: 5.2 },
+		door: { x: -8.55, z: 8.8, side: 'n' }
 	},
 	{
 		kode_ruang: 'A10.01.08',
@@ -279,11 +295,11 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 		tarif_sewa: 0,
 		fasilitas: ['Meja Kolaborasi', 'Wi-Fi Kampus', 'AC', 'Akses Kursi Roda'],
 		kunci_qr: 'qr_a10_01_08',
-		posisi_x: 6,
+		posisi_x: 7,
 		posisi_y: 2,
 		furniture: 'coworking',
-		bounds: { x: -9.7, z: 11.4, w: 4.6, d: 5.2 },
-		door: { x: -9.7, z: 8.8, side: 'n' }
+		bounds: { x: -10.85, z: 11.4, w: 2.3, d: 5.2 },
+		door: { x: -10.85, z: 8.8, side: 'n' }
 	},
 
 	// Lantai 2: Zona Ruang Dosen & Tata Usaha Jurusan

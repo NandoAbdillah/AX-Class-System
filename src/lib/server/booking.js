@@ -2,7 +2,7 @@ import { sql } from './db.js';
 
 export async function getDaftarRuang() {
 	return await sql`
-		SELECT id_ruang, gedung, kode_ruang, nama_ruang, lantai, kapasitas, fasilitas, aktif
+		SELECT id_ruang, gedung, kode_ruang, nama_ruang, lantai, kapasitas, fasilitas, tipe_ruang, tarif_sewa, aktif
 		FROM ruang
 		WHERE aktif = TRUE
 		ORDER BY kode_ruang ASC
@@ -52,11 +52,22 @@ export async function getDaftarPeminjaman() {
 	`;
 }
 
+const VALID_JENIS = new Set(['tambahan', 'reguler', 'pindah', 'blokir']);
+const PAST_GRACE_MS = 5 * 60 * 1000;
+
+/**
+ * @param {string} message
+ */
+function validationError(message) {
+	return Object.assign(new Error(message), { statusCode: 400 });
+}
+
 /**
  * @param {{
  *   id_ruang: number,
  *   id_kelas: number | null,
  *   id_pemohon: number,
+ *   peran?: string | null,
  *   jenis: string,
  *   waktu_mulai: string,
  *   waktu_selesai: string,
@@ -65,6 +76,48 @@ export async function getDaftarPeminjaman() {
  * }} data
  */
 export async function buatPeminjaman(data) {
+	if (!VALID_JENIS.has(data.jenis)) {
+		throw validationError('Kategori jadwal tidak valid.');
+	}
+	if (data.jenis === 'blokir' && data.peran !== 'admin' && data.peran !== 'dosen') {
+		throw validationError('Hanya pengelola yang dapat memblokir pemeliharaan fasilitas.');
+	}
+
+	const startMs = Date.parse(data.waktu_mulai);
+	const endMs = Date.parse(data.waktu_selesai);
+	if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+		throw validationError('Rentang waktu peminjaman tidak valid.');
+	}
+	if (startMs < Date.now() - PAST_GRACE_MS) {
+		throw validationError('Tanggal dan jam mulai peminjaman sudah terlewat.');
+	}
+
+	const [room] = await sql`
+		SELECT id_ruang, kode_ruang, lantai, kapasitas, tipe_ruang
+		FROM ruang
+		WHERE id_ruang = ${data.id_ruang} AND aktif = TRUE
+		LIMIT 1
+	`;
+	if (!room) {
+		throw validationError('Ruang tidak ditemukan atau sedang tidak aktif.');
+	}
+	if (Number(room.lantai) === 2 || room.tipe_ruang === 'dosen') {
+		throw validationError('Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat dibooking.');
+	}
+	if (room.tipe_ruang === 'fasilitas' && data.jenis !== 'blokir') {
+		throw validationError(`Ruang ${room.kode_ruang} merupakan area fasilitas dan tidak dapat dibooking untuk kelas.`);
+	}
+	if (data.jumlah_mahasiswa !== null) {
+		if (!Number.isFinite(data.jumlah_mahasiswa) || data.jumlah_mahasiswa < 1) {
+			throw validationError('Estimasi peserta minimal 1 orang.');
+		}
+		if (data.jumlah_mahasiswa > Number(room.kapasitas)) {
+			throw validationError(
+				`Estimasi peserta (${data.jumlah_mahasiswa}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
+			);
+		}
+	}
+
 	const [row] = await sql`
 		INSERT INTO peminjaman (
 			id_ruang,

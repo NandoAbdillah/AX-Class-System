@@ -510,15 +510,24 @@ export function buildRoomInterior(
 		return;
 	}
 
-	// 6. COWORKING & SEKRE
+	// 6. COWORKING, SEKRETARIAT & BIRO
 	if (spec.furniture === 'coworking' || spec.furniture === 'sekre') {
-		const tables = spec.furniture === 'coworking' ? 2 : 1;
-		for (let i = 0; i < tables; i += 1) {
-			const tx = tables === 2 ? x - 1.05 + i * 2.1 : x + 0.2;
-			addBox(three, parent, 1.25, 0.44, 1.65, tx, FLOOR_TOP_Y + 0.22, z, mats.deskTop, true);
-			for (const sz of [-0.45, 0.45]) {
-				addChair(three, parent, tx - 0.85, z + sz, Math.PI / 2, mats.chair, mats.metal);
-				addChair(three, parent, tx + 0.85, z + sz, -Math.PI / 2, mats.chair, mats.metal);
+		if (w <= 2.6) {
+			addBox(three, parent, 0.9, 0.44, 1.55, x, FLOOR_TOP_Y + 0.22, z + 0.25, mats.deskTop, true);
+			addChair(three, parent, x - 0.65, z + 0.25, Math.PI / 2, mats.chair, mats.metal);
+			addChair(three, parent, x + 0.65, z + 0.25, -Math.PI / 2, mats.chair, mats.metal);
+			if (hasFac('arsip')) {
+				addBox(three, parent, 0.8, 0.95, 0.42, x, FLOOR_TOP_Y + 0.475, z + d / 2 - 0.3, mats.metal, true);
+			}
+		} else {
+			const tables = spec.furniture === 'coworking' ? 2 : 1;
+			for (let i = 0; i < tables; i += 1) {
+				const tx = tables === 2 ? x - 1.05 + i * 2.1 : x + 0.2;
+				addBox(three, parent, 1.25, 0.44, 1.65, tx, FLOOR_TOP_Y + 0.22, z, mats.deskTop, true);
+				for (const sz of [-0.45, 0.45]) {
+					addChair(three, parent, tx - 0.85, z + sz, Math.PI / 2, mats.chair, mats.metal);
+					addChair(three, parent, tx + 0.85, z + sz, -Math.PI / 2, mats.chair, mats.metal);
+				}
 			}
 		}
 		if (hasFac('whiteboard')) {
