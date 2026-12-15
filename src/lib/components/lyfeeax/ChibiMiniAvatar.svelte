@@ -8,10 +8,11 @@
 		config?: Partial<AvatarConfig> | Record<string, unknown> | null;
 		size?: number;
 		cropBust?: boolean;
+		eager?: boolean;
 		label?: string;
 	}
 
-	let { config = null, size = 44, cropBust = true, label = '' }: Props = $props();
+	let { config = null, size = 44, cropBust = true, eager = false, label = '' }: Props = $props();
 
 	const merged = $derived<AvatarConfig>({
 		...DEFAULT_AVATAR,
@@ -43,7 +44,8 @@
 				width="64"
 				height="96"
 				draggable="false"
-				decoding="async"
+				loading={eager ? 'eager' : undefined}
+				decoding={eager ? 'sync' : 'async'}
 				style:left={`${(place.left / STAGE_SIZE.width) * 100}%`}
 				style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}
 				style:width={`${(place.width / STAGE_SIZE.width) * 100}%`}
@@ -66,6 +68,7 @@
 		border: 1px solid var(--border-subtle);
 		overflow: hidden;
 		flex-shrink: 0;
+		contain: layout style paint;
 	}
 
 	.mini-avatar:not(.is-bust) {

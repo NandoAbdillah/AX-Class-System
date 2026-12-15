@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { assetsForGender } from '#lib/studio/data/assetManifest.ts';
 	import {
 		ACCESSORY_ITEMS,
 		ANGLE_ITEMS,
@@ -16,6 +17,8 @@
 	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import type { AvatarConfig } from '#lib/studio/types.ts';
 	import ChibiMiniAvatar from './ChibiMiniAvatar.svelte';
+
+	const preloadedSrcs = new Set<string>();
 
 	interface Props {
 		open?: boolean;
@@ -48,6 +51,17 @@
 					: {})
 			};
 			feedback = '';
+		}
+	});
+
+	$effect(() => {
+		if (!open || typeof Image === 'undefined') return;
+		for (const asset of assetsForGender(draft.gender)) {
+			if (asset.kind !== 'image' || preloadedSrcs.has(asset.src)) continue;
+			preloadedSrcs.add(asset.src);
+			const img = new Image();
+			img.decoding = 'async';
+			img.src = asset.src;
 		}
 	});
 
@@ -103,46 +117,48 @@
 
 <dialog
 	bind:this={dialogEl}
-	class="av-modal"
+	class="av-modal w-[min(840px,calc(100vw-24px))] max-h-[min(88vh,740px)] m-auto p-5 sm:p-6 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-drawer)]"
 	aria-labelledby="av-modal-title"
 	onclick={handleDialogClick}
 	onclose={() => onclose?.()}
 >
-	<div class="av-modal__head">
+	<div class="flex items-start justify-between gap-3 pb-3.5 border-b border-[var(--border-subtle)]">
 		<div>
-			<h2 id="av-modal-title">Kustomisasi Karakter Mahasiswa</h2>
-			<p class="av-modal__sub">
+			<h2 id="av-modal-title" class="text-xl font-bold tracking-tight">Kustomisasi Karakter Mahasiswa</h2>
+			<p class="mt-0.5 text-[0.85rem] text-[var(--text-muted)]">
 				Karakter ini tampil di dalam ruangan saat Anda melakukan QR Check-in dan di AX Feed.
 			</p>
 		</div>
-		<button type="button" class="btn btn-outline btn-sm" onclick={() => dialogEl?.close()}>
+		<button type="button" class="btn btn-outline btn-sm shrink-0" onclick={() => dialogEl?.close()}>
 			Tutup
 		</button>
 	</div>
 
-	<div class="av-modal__grid">
-		<div class="av-preview">
-			<div class="av-preview__stage">
+	<div class="av-modal__grid grid grid-cols-1 md:grid-cols-[248px_minmax(0,1fr)] gap-5 py-4">
+		<div class="flex flex-col items-center gap-2.5">
+			<div class="av-preview__stage w-full grid place-items-center p-3 rounded-xl bg-[var(--bg-sunken)] border border-[var(--border-subtle)]">
 				<ChibiMiniAvatar
 					config={draft}
 					size={180}
 					cropBust={false}
+					eager={true}
 					label={`Preview karakter ${draft.gender} pakaian ${draft.outfit}`}
 				/>
 			</div>
-			<div class="av-angles" role="group" aria-label="Sudut pandang karakter">
+			<div class="flex flex-wrap justify-center gap-1.5" role="group" aria-label="Sudut pandang karakter">
 				{#each ANGLE_ITEMS as angle (angle.id)}
 					<button
 						type="button"
 						class="chip-btn"
 						class:active={draft.viewAngle === angle.id}
+						aria-pressed={draft.viewAngle === angle.id}
 						onclick={() => (draft = { ...draft, viewAngle: angle.id })}
 					>
 						{angle.label}
 					</button>
 				{/each}
 			</div>
-			<div class="av-preview__actions">
+			<div class="flex flex-wrap justify-center gap-1.5">
 				<button
 					type="button"
 					class="btn btn-outline btn-sm"
@@ -161,7 +177,7 @@
 			</div>
 		</div>
 
-		<div class="av-controls">
+		<div class="av-controls flex flex-col gap-3.5 overflow-y-auto max-h-[430px] pr-1">
 			<div class="control-group">
 				<span class="control-label">Karakter Dasar</span>
 				<div class="chip-row">
@@ -324,80 +340,12 @@
 </dialog>
 
 <style>
-	.av-modal {
-		width: min(820px, calc(100vw - 24px));
-		max-height: min(88vh, 720px);
-		margin: auto;
-		padding: 22px;
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
-		background-color: var(--bg-surface);
-		color: var(--text-primary);
-		box-shadow: var(--shadow-drawer);
-	}
-
 	.av-modal::backdrop {
 		background: rgba(11, 16, 27, 0.65);
 	}
 
-	.av-modal__head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 12px;
-		padding-bottom: 14px;
-		border-bottom: 1px solid var(--border-subtle);
-	}
-
-	.av-modal__head h2 {
-		font-size: 1.25rem;
-	}
-
-	.av-modal__sub {
-		font-size: 0.85rem;
-		color: var(--text-muted);
-		margin-top: 2px;
-	}
-
-	.av-modal__grid {
-		display: grid;
-		grid-template-columns: 240px minmax(0, 1fr);
-		gap: 20px;
-		padding: 18px 0;
-	}
-
-	.av-preview {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 10px;
-	}
-
 	.av-preview__stage {
-		width: 100%;
-		display: grid;
-		place-items: center;
-		padding: 12px;
-		border-radius: var(--radius-md);
-		background-color: var(--bg-sunken);
-		border: 1px solid var(--border-subtle);
-	}
-
-	.av-angles,
-	.av-preview__actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 6px;
-	}
-
-	.av-controls {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-		overflow-y: auto;
-		max-height: 430px;
-		padding-right: 4px;
+		contain: layout style paint;
 	}
 
 	.control-group {
@@ -428,6 +376,14 @@
 		font-family: inherit;
 		font-size: 0.8rem;
 		font-weight: 600;
+		transition:
+			background-color 140ms ease,
+			border-color 140ms ease,
+			color 140ms ease;
+	}
+
+	.chip-btn:hover:not(.active) {
+		border-color: var(--border-strong);
 	}
 
 	.chip-btn.active {
@@ -474,11 +430,5 @@
 		justify-content: flex-end;
 		padding-top: 12px;
 		border-top: 1px solid var(--border-subtle);
-	}
-
-	@media (max-width: 680px) {
-		.av-modal__grid {
-			grid-template-columns: 1fr;
-		}
 	}
 </style>

@@ -204,7 +204,7 @@
 		{/if}
 	</section>
 
-	<section class="quality-band" aria-labelledby="rated-heading">
+	<section class="quality-band defer-paint" aria-labelledby="rated-heading">
 		<div class="rated-column">
 			<div class="section-head">
 				<div>
@@ -299,7 +299,7 @@
 		</aside>
 	</section>
 
-	<section class="campus-ledger" aria-labelledby="schedule-heading">
+	<section class="campus-ledger defer-paint" aria-labelledby="schedule-heading">
 		<div class="schedule-column">
 			<div class="section-head">
 				<div>
