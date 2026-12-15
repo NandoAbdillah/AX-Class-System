@@ -58,12 +58,8 @@ function skinFor(config: AvatarConfig): string {
 	return config.gender === 'female' ? SKIN_FEMALE : SKIN_MALE;
 }
 
-function is3qAlmamaterFemale(config: AvatarConfig): boolean {
-	return (
-		config.viewAngle === 'three-quarter' &&
-		config.gender === 'female' &&
-		config.outfit === 'almamater'
-	);
+function is3qView(config: AvatarConfig): boolean {
+	return config.viewAngle === 'three-quarter';
 }
 
 function sideHairSvg(isFemale: boolean, hairStyle: HairStyleId, hair: string): string {
@@ -206,16 +202,16 @@ function chibiSideBase(config: AvatarConfig, hairHex: string): string {
 
 	const lowerBody = isFemale
 		? `
-		<path d="M180 558 L332 558 L344 624 Q256 636 168 624 Z" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
-		<path d="M210 564 L202 626 M246 564 L244 628 M282 564 L288 626" stroke="${NAVY_DEEP}" stroke-width="3.5" stroke-linecap="round"/>
+		<path d="M194 560 L316 560 L328 624 Q255 634 182 624 Z" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M218 566 L212 626 M252 566 L252 628 M286 566 L292 626" stroke="${NAVY_DEEP}" stroke-width="3.5" stroke-linecap="round"/>
 		<rect x="228" y="622" width="52" height="58" rx="18" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
 		<rect x="226" y="662" width="56" height="24" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		<path d="M198 696 Q198 678 232 678 L274 678 Q292 678 292 698 L292 716 Q246 724 196 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
 		<path d="M196 708 L292 708 L290 718 Q244 725 196 718 Z" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4"/>
 		`
 		: `
-		<path d="M190 558 L322 558 L328 622 Q256 630 186 622 Z" fill="${shortsFill}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
-		<path d="M188 606 L326 606" stroke="${shortsShade}" stroke-width="4"/>
+		<path d="M198 560 L314 560 L320 622 Q256 628 192 622 Z" fill="${shortsFill}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M194 606 L318 606" stroke="${shortsShade}" stroke-width="4"/>
 		<rect x="226" y="618" width="56" height="62" rx="18" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
 		<rect x="224" y="662" width="60" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		<path d="M196 696 Q196 678 232 678 L278 678 Q296 678 296 698 L296 716 Q246 724 194 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
@@ -262,10 +258,10 @@ function chibiBackBase(config: AvatarConfig, hairHex: string): string {
 
 	const lowerBody = isFemale
 		? `
-		<path d="M166 572 L346 572 L362 632 Q256 644 150 632 Z" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
-		<path d="M196 578 L186 634 M226 578 L222 636 M256 576 L256 638 M286 578 L290 636 M316 578 L326 634" stroke="${NAVY_DEEP}" stroke-width="3.5" stroke-linecap="round"/>
-		<rect x="194" y="630" width="44" height="56" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
-		<rect x="274" y="630" width="44" height="56" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<path d="M182 568 L330 568 L346 628 Q256 640 166 628 Z" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M206 574 L196 630 M232 574 L228 632 M256 572 L256 634 M280 574 L284 632 M306 574 L316 630" stroke="${NAVY_DEEP}" stroke-width="3.5" stroke-linecap="round"/>
+		<rect x="194" y="628" width="44" height="58" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<rect x="274" y="628" width="44" height="58" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
 		<rect x="192" y="666" width="48" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		<rect x="272" y="666" width="48" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		<rect x="184" y="684" width="60" height="36" rx="16" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5"/>
@@ -273,8 +269,8 @@ function chibiBackBase(config: AvatarConfig, hairHex: string): string {
 		<path d="M184 708 L244 708 L242 718 L186 718 Z M268 708 L328 708 L326 718 L270 718 Z" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.5"/>
 		`
 		: `
-		<path d="M174 572 L338 572 L346 628 L264 628 L256 600 L248 628 L166 628 Z" fill="${shortsFill}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
-		<path d="M170 616 L248 616 M264 616 L342 616" stroke="${shortsShade}" stroke-width="3.5"/>
+		<path d="M184 568 L328 568 L336 624 L264 624 L256 598 L248 624 L176 624 Z" fill="${shortsFill}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M180 612 L248 612 M264 612 L332 612" stroke="${shortsShade}" stroke-width="3.5"/>
 		<rect x="192" y="624" width="46" height="62" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
 		<rect x="274" y="624" width="46" height="62" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
 		<rect x="190" y="666" width="50" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
@@ -284,19 +280,19 @@ function chibiBackBase(config: AvatarConfig, hairHex: string): string {
 		<path d="M184 708 L244 708 L242 718 L186 718 Z M268 708 L328 708 L326 718 L270 718 Z" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.5"/>
 		`;
 
-	// Calibrated to widened sleeve cuff coordinates of outfitBackLong (almamater) vs outfitBack (pdh/casual)
+	// Calibrated to sleeve cuff coordinates of outfitBackLong (almamater) vs outfitBack (pdh/casual)
 	const arms = isLongSleeve
 		? `
 		<ellipse cx="116" cy="548" rx="19" ry="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		<ellipse cx="396" cy="548" rx="19" ry="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		`
 		: `
-		<path d="M144 496 L116 554" stroke="${OUTLINE}" stroke-width="28" stroke-linecap="round"/>
-		<path d="M144 496 L116 554" stroke="${skin}" stroke-width="19" stroke-linecap="round"/>
-		<path d="M368 496 L396 554" stroke="${OUTLINE}" stroke-width="28" stroke-linecap="round"/>
-		<path d="M368 496 L396 554" stroke="${skin}" stroke-width="19" stroke-linecap="round"/>
-		<circle cx="114" cy="558" r="14" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
-		<circle cx="398" cy="558" r="14" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<path d="M150 492 L124 544" stroke="${OUTLINE}" stroke-width="25" stroke-linecap="round"/>
+		<path d="M150 492 L124 544" stroke="${skin}" stroke-width="16" stroke-linecap="round"/>
+		<path d="M362 492 L388 544" stroke="${OUTLINE}" stroke-width="25" stroke-linecap="round"/>
+		<path d="M362 492 L388 544" stroke="${skin}" stroke-width="16" stroke-linecap="round"/>
+		<circle cx="122" cy="548" r="13" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<circle cx="390" cy="548" r="13" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
 		`;
 
 	return `
@@ -312,20 +308,127 @@ function chibiBackBase(config: AvatarConfig, hairHex: string): string {
 	</g>`;
 }
 
+function chibiThreeQuarterNaturalHair(isFemale: boolean, hairHex: string): string {
+	const dark = shade(hairHex, 0.24);
+	const hi = tint(hairHex, 0.26);
+	const twinTail = isFemale
+		? `
+		<path d="M356 322 Q404 334 412 392 Q388 408 364 388 Q352 404 336 386 Q332 350 346 324 Z" fill="${hairHex}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<ellipse cx="354" cy="326" rx="10" ry="13" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="4"/>`
+		: '';
+	const bangs = isFemale
+		? `M78 286 C74 148 148 86 242 86 C336 86 402 152 396 286 L378 332 Q366 300 364 252 Q314 268 256 266 Q204 268 152 254 Q118 266 104 294 L94 328 Z`
+		: `M76 284 C72 146 148 84 244 84 C338 84 404 150 398 282 L378 334 Q366 296 364 250 Q332 232 302 262 Q272 222 238 262 Q204 224 174 260 Q144 234 116 262 Q104 296 92 328 Z`;
+
+	return `
+	<g>
+		${twinTail}
+		<path d="M226 90 Q208 42 248 38 Q228 64 248 90 Z" fill="${hairHex}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+		<path d="${bangs}" fill="${hairHex}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+		<path d="M144 196 Q154 228 156 252 M254 190 Q258 224 256 254 M340 202 Q334 234 334 258" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
+		<path d="M138 148 Q194 128 242 142 M268 142 Q314 132 346 154" fill="none" stroke="${hi}" stroke-width="8.5" stroke-linecap="round" opacity="0.5"/>
+	</g>`;
+}
+
+function chibiThreeQuarterBase(config: AvatarConfig, hairHex: string): string {
+	const isFemale = config.gender === 'female';
+	const skin = skinFor(config);
+	const hair = safeColor(hairHex);
+	const isLongSleeve = config.outfit === 'almamater';
+	const shortsFill = config.outfit === 'casual' ? DENIM : KHAKI;
+	const shortsShade = config.outfit === 'casual' ? DENIM_SHADE : KHAKI_SHADE;
+
+	const lowerBody = isFemale
+		? `
+		<path d="M164 566 L308 566 L324 624 Q236 636 148 624 Z" fill="${NAVY}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M192 572 L182 626 M222 572 L218 628 M252 572 L254 628 M282 572 L292 626" stroke="${NAVY_DEEP}" stroke-width="3.5" stroke-linecap="round"/>
+		<rect x="174" y="624" width="44" height="58" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<rect x="248" y="624" width="44" height="58" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<rect x="172" y="664" width="48" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<rect x="246" y="664" width="48" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<path d="M162 698 Q162 680 192 680 L216 680 Q226 680 226 698 L226 716 Q194 722 160 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M236 698 Q236 680 266 680 L292 680 Q302 680 302 698 L302 716 Q268 722 234 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M160 708 L226 708 L224 717 L162 717 Z M234 708 L302 708 L300 717 L236 717 Z" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.5"/>
+		`
+		: `
+		<path d="M168 566 L306 566 L314 620 L242 620 L234 594 L226 620 L158 620 Z" fill="${shortsFill}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M162 608 L226 608 M242 608 L310 608" stroke="${shortsShade}" stroke-width="3.5"/>
+		<rect x="174" y="620" width="46" height="62" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<rect x="248" y="620" width="46" height="62" rx="16" fill="${skin}" stroke="${OUTLINE}" stroke-width="5"/>
+		<rect x="172" y="664" width="50" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<rect x="246" y="664" width="50" height="22" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<path d="M162 698 Q162 680 192 680 L218 680 Q228 680 228 698 L228 716 Q194 722 160 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M236 698 Q236 680 266 680 L294 680 Q304 680 304 698 L304 716 Q268 722 234 716 Z" fill="#3B4252" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<path d="M160 708 L228 708 L226 717 L162 717 Z M234 708 L304 708 L302 717 L236 717 Z" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.5"/>
+		`;
+
+	const arms = isLongSleeve
+		? `
+		<ellipse cx="108" cy="548" rx="17" ry="15" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<ellipse cx="374" cy="548" rx="17" ry="15" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		`
+		: `
+		<path d="M138 492 L116 544" stroke="${OUTLINE}" stroke-width="24" stroke-linecap="round"/>
+		<path d="M138 492 L116 544" stroke="${skin}" stroke-width="15" stroke-linecap="round"/>
+		<path d="M338 492 L362 544" stroke="${OUTLINE}" stroke-width="24" stroke-linecap="round"/>
+		<path d="M338 492 L362 544" stroke="${skin}" stroke-width="15" stroke-linecap="round"/>
+		<circle cx="114" cy="548" r="12.5" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<circle cx="364" cy="548" r="12.5" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		`;
+
+	const backHair =
+		config.hairStyle !== 'natural' ? hairBack(config.hairStyle, hair, config) : '';
+	const topHair =
+		config.hairStyle === 'natural'
+			? chibiThreeQuarterNaturalHair(isFemale, hair)
+			: hairTop(config.hairStyle, hair, config);
+
+	return `
+	<g>
+		${backHair}
+		${lowerBody}
+		${arms}
+		<!-- Neck & slim inner torso tucked cleanly inside 3/4 outfit PNG -->
+		<rect x="212" y="390" width="40" height="36" rx="14" fill="${SKIN_SHADE}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<rect x="178" y="424" width="112" height="142" rx="26" fill="${SURFACE}"/>
+		<!-- 3/4 Chibi Head turned slightly left matching base_three-quarter.png landmarks -->
+		<path d="M94 286 C94 176 160 104 242 104 C330 104 392 178 392 276 C392 366 332 406 238 406 C150 406 100 370 98 334 Q88 322 94 308 Z" fill="${skin}" stroke="${OUTLINE}" stroke-width="5" stroke-linejoin="round"/>
+		<!-- Right ear -->
+		<ellipse cx="384" cy="324" rx="15" ry="22" fill="${skin}" stroke="${OUTLINE}" stroke-width="4.5"/>
+		<path d="M382 314 Q390 324 382 334" fill="none" stroke="${SKIN_SHADE}" stroke-width="3.2" stroke-linecap="round"/>
+		<!-- 3/4 Eyebrows, eyes, blush & smile -->
+		<path d="M124 275 Q140 267 156 275 M252 275 Q271 266 290 275" fill="none" stroke="${OUTLINE}" stroke-width="4" stroke-linecap="round"/>
+		<ellipse cx="140" cy="317" rx="19" ry="24" fill="#32201C"/>
+		<ellipse cx="140" cy="322" rx="13" ry="13.5" fill="#6F4A3B"/>
+		<circle cx="134" cy="308" r="6" fill="#FFFFFF"/>
+		<circle cx="146" cy="324" r="3" fill="#FFFFFF" opacity="0.85"/>
+		<ellipse cx="271" cy="317" rx="19" ry="24" fill="#32201C"/>
+		<ellipse cx="271" cy="322" rx="13" ry="13.5" fill="#6F4A3B"/>
+		<circle cx="265" cy="308" r="6" fill="#FFFFFF"/>
+		<circle cx="277" cy="324" r="3" fill="#FFFFFF" opacity="0.85"/>
+		<ellipse cx="126" cy="347" rx="16" ry="8" fill="${BLUSH}" opacity="0.46"/>
+		<ellipse cx="302" cy="347" rx="17" ry="8" fill="${BLUSH}" opacity="0.46"/>
+		<path d="M193 369 Q204 378 215 369" fill="none" stroke="${OUTLINE}" stroke-width="3.6" stroke-linecap="round"/>
+		${topHair}
+	</g>`;
+}
+
 function hairTop(style: HairStyleId, color: string, config: AvatarConfig): string {
 	if (style === 'natural') return '';
 	const dark = shade(color, 0.24);
 	const hi = tint(color, 0.28);
 	const skin = skinFor(config);
 
-	// Skin under-mask clears original brown bangs above eyebrows (y<=262) and cheek side-locks
-	// (x=114..140 & 372..398, y=246..344) without touching eyebrows, eyes, or ears.
+	// Smooth forehead-only skin under-mask: dips over center forehead bangs (y<=282) while
+	// arching cleanly above eyebrows (y<=266) and never overlapping outer hair or cheek edges.
 	const skinUnderMask = `
-		<path d="M126 262 C126 196 176 178 256 178 C336 178 386 196 386 262 Z" fill="${skin}"/>
-		<rect x="114" y="246" width="26" height="98" rx="12" fill="${skin}"/>
-		<rect x="372" y="246" width="26" height="98" rx="12" fill="${skin}"/>`;
+		<path d="M132 272 C128 190 176 164 256 164 C336 164 384 190 380 272 Q334 264 296 275 Q256 286 216 275 Q178 264 132 272 Z" fill="${skin}"/>`;
 
-	const shine = `<path d="M156 150 Q204 128 244 144 M274 144 Q318 130 360 154" fill="none" stroke="${hi}" stroke-width="9" stroke-linecap="round" opacity="0.5"/>`;
+	const sideFramingLocks = `
+		<path d="M104 276 Q106 342 128 380 Q138 344 134 276 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4" stroke-linejoin="round"/>
+		<path d="M408 276 Q406 342 384 380 Q374 344 378 276 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4" stroke-linejoin="round"/>`;
+
+	const shine = `<path d="M156 146 Q204 124 244 140 M274 140 Q318 126 360 150" fill="none" stroke="${hi}" stroke-width="9" stroke-linecap="round" opacity="0.5"/>`;
 
 	let inner = '';
 	switch (style) {
@@ -333,10 +436,11 @@ function hairTop(style: HairStyleId, color: string, config: AvatarConfig): strin
 			inner = `
 			<g>
 				${skinUnderMask}
-				<path d="M244 90 Q228 38 270 36 Q250 64 268 90 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<!-- Unified spiky crown + tapered anime bangs + side locks (no forehead seam stroke) -->
-				<path d="M84 294 C72 152 154 84 256 84 C358 84 440 152 428 294 L406 344 Q392 316 392 268 Q376 232 356 264 Q338 228 312 266 Q288 218 260 264 Q236 218 208 266 Q182 228 160 264 Q138 232 120 268 Q120 316 106 344 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<path d="M188 186 Q204 224 210 256 M258 180 Q262 222 260 256 M324 186 Q312 224 310 256" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
+				${sideFramingLocks}
+				<path d="M244 86 Q228 34 270 32 Q250 60 268 86 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<!-- Full-coverage crown + tapered bangs reaching down to y=278..282 -->
+				<path d="M78 294 C66 146 150 78 256 78 C362 78 446 146 434 294 L406 352 Q390 318 390 268 Q372 254 352 278 Q332 252 308 282 Q284 248 256 284 Q228 248 204 282 Q180 252 160 278 Q140 254 122 268 Q122 318 106 352 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<path d="M188 182 Q204 228 210 268 M256 176 Q260 226 258 270 M324 182 Q312 228 310 268" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
 				${shine}
 			</g>`;
 			break;
@@ -344,8 +448,9 @@ function hairTop(style: HairStyleId, color: string, config: AvatarConfig): strin
 			inner = `
 			<g>
 				${skinUnderMask}
-				<path d="M84 296 C74 150 154 84 256 84 C358 84 438 150 426 296 L402 356 Q378 326 376 268 Q336 254 288 244 Q212 228 134 268 Q116 312 104 338 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<path d="M138 214 Q230 198 328 232 M368 238 Q392 288 386 342" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+				${sideFramingLocks}
+				<path d="M78 296 C68 144 150 78 256 78 C362 78 444 144 432 296 L404 360 Q380 328 378 272 Q338 260 288 258 Q212 248 134 274 Q116 316 104 344 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<path d="M138 216 Q230 204 328 242 M368 244 Q392 290 386 346" fill="none" stroke="${dark}" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
 				${shine}
 			</g>`;
 			break;
@@ -353,8 +458,8 @@ function hairTop(style: HairStyleId, color: string, config: AvatarConfig): strin
 			inner = `
 			<g>
 				${skinUnderMask}
-				<path d="M82 286 C72 148 152 84 256 84 C360 84 440 148 430 286 Q440 356 410 404 Q378 394 378 324 Q382 264 388 234 Q326 268 256 258 Q186 268 124 234 Q130 264 134 324 Q134 394 102 404 Q72 356 82 286 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<path d="M108 264 Q98 336 112 388 M404 264 Q414 336 400 388 M206 202 Q208 236 206 256 M306 202 Q304 236 306 256" fill="none" stroke="${dark}" stroke-width="3.8" stroke-linecap="round" opacity="0.45"/>
+				<path d="M76 286 C66 144 148 78 256 78 C364 78 446 144 436 286 Q444 358 412 406 Q380 396 380 326 Q384 270 386 250 Q326 280 256 276 Q186 280 126 250 Q128 270 132 326 Q132 396 100 406 Q68 358 76 286 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<path d="M108 264 Q98 336 112 388 M404 264 Q414 336 400 388 M206 206 Q208 242 206 268 M306 206 Q304 242 306 268" fill="none" stroke="${dark}" stroke-width="3.8" stroke-linecap="round" opacity="0.45"/>
 				${shine}
 			</g>`;
 			break;
@@ -362,9 +467,10 @@ function hairTop(style: HairStyleId, color: string, config: AvatarConfig): strin
 			inner = `
 			<g>
 				${skinUnderMask}
-				<path d="M86 292 C76 150 156 84 256 84 C356 84 436 150 426 292 L404 340 Q392 308 392 232 Q328 262 256 244 Q184 262 120 232 Q120 308 108 340 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<path d="M200 194 Q202 226 198 248 M312 194 Q310 226 314 248" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
-				<ellipse cx="332" cy="122" rx="15" ry="10" fill="${ORANGE}" stroke="${OUTLINE}" stroke-width="4"/>
+				${sideFramingLocks}
+				<path d="M80 292 C70 144 152 78 256 78 C360 78 442 144 432 292 L406 346 Q394 310 390 252 Q328 280 256 272 Q184 280 122 252 Q118 310 106 346 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<path d="M200 198 Q202 232 198 262 M312 198 Q310 232 314 262" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
+				<ellipse cx="332" cy="118" rx="15" ry="10" fill="${ORANGE}" stroke="${OUTLINE}" stroke-width="4"/>
 				${shine}
 			</g>`;
 			break;
@@ -372,14 +478,15 @@ function hairTop(style: HairStyleId, color: string, config: AvatarConfig): strin
 			inner = `
 			<g>
 				${skinUnderMask}
-				<path d="M84 282 C70 148 152 84 256 84 C360 84 442 148 428 282 Q446 312 422 338 Q396 346 392 316 Q390 264 396 234 Q372 268 336 246 Q312 272 280 248 Q256 272 232 248 Q200 272 176 246 Q140 268 116 234 Q122 264 120 316 Q116 346 90 338 Q66 312 84 282 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
-				<path d="M148 214 Q162 238 180 242 M254 206 Q256 234 256 254 M364 214 Q350 238 332 242" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
+				${sideFramingLocks}
+				<path d="M78 282 C62 142 148 76 256 76 C364 76 450 142 434 282 Q450 314 426 340 Q400 348 392 318 Q388 272 390 252 Q370 280 336 268 Q312 286 280 272 Q256 288 232 272 Q200 286 176 268 Q142 280 122 252 Q124 272 120 318 Q112 348 86 340 Q62 314 78 282 Z" fill="${color}" stroke="${OUTLINE}" stroke-width="4.5" stroke-linejoin="round"/>
+				<path d="M148 218 Q162 246 180 258 M254 210 Q256 242 256 270 M364 218 Q350 246 332 258" fill="none" stroke="${dark}" stroke-width="3.5" stroke-linecap="round" opacity="0.45"/>
 				${shine}
 			</g>`;
 			break;
 	}
 
-	if (is3qAlmamaterFemale(config)) {
+	if (is3qView(config)) {
 		return `<g transform="translate(239,0) scale(0.94,1) translate(-256,0)">${inner}</g>`;
 	}
 	return inner;
@@ -403,7 +510,7 @@ function hairBack(style: HairStyleId, color: string, config: AvatarConfig): stri
 		</g>`;
 	}
 	if (!inner) return '';
-	if (is3qAlmamaterFemale(config)) {
+	if (is3qView(config)) {
 		return `<g transform="translate(239,0) scale(0.94,1) translate(-256,0)">${inner}</g>`;
 	}
 	return inner;
@@ -426,7 +533,7 @@ interface FaceMetrics {
 
 function faceMetricsFor(config: AvatarConfig): FaceMetrics {
 	const skin = skinFor(config);
-	if (is3qAlmamaterFemale(config)) {
+	if (is3qView(config)) {
 		return {
 			lx: 140,
 			rx: 271,
@@ -662,7 +769,7 @@ function glassesFrame(id: GlassesId, config: AvatarConfig): string {
 	}
 
 	const m = faceMetricsFor(config);
-	const is3q = is3qAlmamaterFemale(config);
+	const is3q = is3qView(config);
 	const rxL = is3q ? 31 : 38;
 	const rxR = is3q ? 36 : 38;
 	const ry = 36;
@@ -695,35 +802,35 @@ function glassesFrame(id: GlassesId, config: AvatarConfig): string {
 
 function accessory(id: string, config: AvatarConfig): string {
 	const angle = config.viewAngle;
-	const is3q = is3qAlmamaterFemale(config);
+	const is3q = is3qView(config);
 
 	if (id === 'accessory-lanyard') {
 		if (angle === 'back') {
 			return `
 			<g>
-				<path d="M206 416 Q256 436 306 416" fill="none" stroke="${ORANGE}" stroke-width="10" stroke-linecap="round"/>
-				<path d="M206 416 Q256 436 306 416" fill="none" stroke="${OUTLINE}" stroke-width="3" stroke-linecap="round" opacity="0.3"/>
+				<path d="M226 416 Q256 426 286 416" fill="none" stroke="${ORANGE}" stroke-width="6.5" stroke-linecap="round"/>
+				<path d="M226 416 Q256 426 286 416" fill="none" stroke="${OUTLINE}" stroke-width="2" stroke-linecap="round" opacity="0.28"/>
 			</g>`;
 		}
 		if (angle === 'side') {
 			return `
 			<g>
-				<path d="M248 412 L208 494" fill="none" stroke="${ORANGE}" stroke-width="10" stroke-linecap="round"/>
-				<rect x="194" y="492" width="24" height="38" rx="6" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3"/>
-				<rect x="194" y="492" width="24" height="11" rx="4" fill="${NAVY}"/>
+				<path d="M244 416 Q226 456 212 490" fill="none" stroke="${ORANGE}" stroke-width="8.5" stroke-linecap="round"/>
+				<rect x="200" y="490" width="22" height="34" rx="5" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3"/>
+				<rect x="200" y="490" width="22" height="10" rx="4" fill="${NAVY}"/>
 			</g>`;
 		}
-		const cx = is3q ? 228 : 256;
+		const cx = is3q ? 232 : 256;
 		return `
 		<g>
-			<path d="M${cx - 40} 414 L${cx - 9} 494 L${cx + 9} 494 L${cx + 40} 414" fill="none" stroke="${ORANGE}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
-			<path d="M${cx - 40} 414 L${cx - 9} 494 L${cx + 9} 494 L${cx + 40} 414" fill="none" stroke="${OUTLINE}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.16"/>
-			<rect x="${cx - 9}" y="488" width="18" height="11" rx="4" fill="#94A3B8" stroke="${OUTLINE}" stroke-width="3"/>
-			<rect x="${cx - 27}" y="499" width="54" height="42" rx="8" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.5"/>
-			<rect x="${cx - 27}" y="499" width="54" height="13" rx="5" fill="${NAVY}"/>
-			<circle cx="${cx - 13}" cy="524" r="5.5" fill="${SKY}"/>
-			<line x1="${cx - 1}" y1="520" x2="${cx + 18}" y2="520" stroke="${NAVY}" stroke-width="3" stroke-linecap="round"/>
-			<line x1="${cx - 1}" y1="528" x2="${cx + 14}" y2="528" stroke="#94A3B8" stroke-width="3" stroke-linecap="round"/>
+			<path d="M${cx - 23} 418 Q${cx - 18} 454 ${cx - 6} 488 L${cx + 6} 488 Q${cx + 18} 454 ${cx + 23} 418" fill="none" stroke="${ORANGE}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+			<path d="M${cx - 23} 418 Q${cx - 18} 454 ${cx - 6} 488 L${cx + 6} 488 Q${cx + 18} 454 ${cx + 23} 418" fill="none" stroke="${OUTLINE}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.16"/>
+			<rect x="${cx - 8}" y="484" width="16" height="10" rx="3.5" fill="#94A3B8" stroke="${OUTLINE}" stroke-width="2.8"/>
+			<rect x="${cx - 24}" y="494" width="48" height="37" rx="7" fill="${SURFACE}" stroke="${OUTLINE}" stroke-width="3.2"/>
+			<rect x="${cx - 24}" y="494" width="48" height="12" rx="4.5" fill="${NAVY}"/>
+			<circle cx="${cx - 11}" cy="517" r="5" fill="${SKY}"/>
+			<line x1="${cx}" y1="513" x2="${cx + 16}" y2="513" stroke="${NAVY}" stroke-width="2.8" stroke-linecap="round"/>
+			<line x1="${cx}" y1="521" x2="${cx + 12}" y2="521" stroke="#94A3B8" stroke-width="2.8" stroke-linecap="round"/>
 		</g>`;
 	}
 
@@ -845,9 +952,14 @@ function renderOverlay(id: OverlayId, config: AvatarConfig): string {
 	const hairColor = config.hairStyle === 'natural' ? HAIR_DEFAULT : safeColor(config.hairColor);
 
 	if (
+		normalized === 'base-male-three-quarter' ||
+		normalized === 'base-female-three-quarter'
+	) {
+		return chibiThreeQuarterBase(config, hairColor);
+	}
+	if (
 		normalized === 'base-male-side' ||
 		normalized === 'base-male-front' ||
-		normalized === 'base-male-three-quarter' ||
 		normalized === 'base-female-side'
 	) {
 		return chibiSideBase(config, hairColor);

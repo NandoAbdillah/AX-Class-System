@@ -63,24 +63,31 @@ function toLayer(id: AvatarLayerId, source: CatalogSource, config: AvatarConfig)
 	};
 }
 
+const LAYER_CACHE_LIMIT = 256;
+const resolvedLayersCache = new Map<string, ResolvedLayer[]>();
+
+function configCacheKey(config: AvatarConfig): string {
+	return `${config.gender}|${config.outfit}|${config.expression}|${config.hairStyle}|${config.hairColor}|${config.glasses}|${config.accessory}|${config.prop}|${config.viewAngle}`;
+}
+
 export function resolveLayers(config: AvatarConfig): ResolvedLayer[] {
+	const cacheKey = configCacheKey(config);
+	const cached = resolvedLayersCache.get(cacheKey);
+	if (cached) return cached;
+
 	const front = isFrontOverlayAngle(config.viewAngle);
+	const baseSrc = baseSource(config.gender, config.viewAngle, config.outfit, config.hairStyle);
+	const usesImageBase = baseSrc.kind === 'image';
 	const layers: ResolvedLayer[] = [];
 
 	const back = config.hairStyle !== 'natural' ? hairBackOverlay(config.hairStyle) : null;
-	if (front && back) {
+	if (front && usesImageBase && back) {
 		layers.push(
 			toLayer('back_prop', { kind: 'overlay', overlayId: back, label: 'Hair back mass' }, config)
 		);
 	}
 
-	layers.push(
-		toLayer(
-			'base_body',
-			baseSource(config.gender, config.viewAngle, config.outfit, config.hairStyle),
-			config
-		)
-	);
+	layers.push(toLayer('base_body', baseSrc, config));
 
 	const outfit = outfitSource(
 		config.gender,
@@ -94,7 +101,7 @@ export function resolveLayers(config: AvatarConfig): ResolvedLayer[] {
 	if (expression) layers.push(toLayer('expression', expression, config));
 
 	const hairId = hairOverlayId(config.hairStyle);
-	if (front && hairId) {
+	if (front && usesImageBase && hairId) {
 		layers.push(
 			toLayer('hair', { kind: 'overlay', overlayId: hairId, label: 'Hair style' }, config)
 		);
@@ -117,7 +124,13 @@ export function resolveLayers(config: AvatarConfig): ResolvedLayer[] {
 		layers.push(toLayer('held_prop', { kind: 'overlay', overlayId: prop, label: 'Held prop' }, config));
 	}
 
-	return layers.sort((a, b) => a.z - b.z);
+	const sorted = layers.sort((a, b) => a.z - b.z);
+	if (resolvedLayersCache.size >= LAYER_CACHE_LIMIT) {
+		const oldest = resolvedLayersCache.keys().next().value;
+		if (oldest !== undefined) resolvedLayersCache.delete(oldest);
+	}
+	resolvedLayersCache.set(cacheKey, sorted);
+	return sorted;
 }
 
 export type StagePoint = readonly [number, number];
@@ -135,25 +148,28 @@ export interface LayerPlacement {
 }
 
 const CLIP_MALE_FRONT_HAIR: readonly StagePoint[] = [
-	[120, 96],
-	[392, 96],
-	[420, 175],
-	[424, 282],
-	[512, 288],
+	[108, 256],
+	[404, 256],
+	[412, 300],
+	[428, 336],
+	[420, 384],
+	[480, 412],
+	[512, 460],
 	[512, 768],
 	[0, 768],
-	[0, 288],
-	[88, 282],
-	[92, 175]
+	[0, 460],
+	[40, 412],
+	[92, 384],
+	[84, 336],
+	[100, 300]
 ];
 
 const CLIP_FEMALE_ALMAMATER_FRONT_HAIR: readonly StagePoint[] = [
-	[122, 96],
-	[390, 96],
-	[422, 180],
-	[426, 285],
-	[426, 360],
-	[386, 368],
+	[112, 256],
+	[400, 256],
+	[416, 308],
+	[414, 358],
+	[386, 372],
 	[384, 412],
 	[402, 468],
 	[436, 568],
@@ -162,19 +178,17 @@ const CLIP_FEMALE_ALMAMATER_FRONT_HAIR: readonly StagePoint[] = [
 	[76, 568],
 	[110, 468],
 	[128, 412],
-	[126, 368],
-	[86, 360],
-	[86, 285],
-	[90, 180]
+	[126, 372],
+	[98, 358],
+	[96, 308]
 ];
 
 const CLIP_FEMALE_FITTED_FRONT_HAIR: readonly StagePoint[] = [
-	[122, 96],
-	[390, 96],
-	[422, 180],
-	[426, 285],
-	[426, 360],
-	[384, 368],
+	[112, 256],
+	[400, 256],
+	[416, 308],
+	[414, 358],
+	[384, 372],
 	[384, 412],
 	[394, 468],
 	[440, 568],
@@ -186,19 +200,17 @@ const CLIP_FEMALE_FITTED_FRONT_HAIR: readonly StagePoint[] = [
 	[54, 422],
 	[66, 398],
 	[114, 394],
-	[120, 366],
-	[86, 360],
-	[86, 285],
-	[90, 180]
+	[120, 368],
+	[98, 358],
+	[96, 308]
 ];
 
 const CLIP_FEMALE_3Q_HAIR: readonly StagePoint[] = [
-	[106, 96],
-	[374, 96],
-	[404, 180],
-	[406, 285],
-	[396, 355],
-	[372, 366],
+	[84, 256],
+	[372, 256],
+	[388, 308],
+	[386, 356],
+	[368, 370],
 	[366, 416],
 	[384, 472],
 	[416, 570],
@@ -208,15 +220,16 @@ const CLIP_FEMALE_3Q_HAIR: readonly StagePoint[] = [
 	[118, 468],
 	[134, 416],
 	[132, 364],
-	[74, 352],
-	[68, 282],
-	[76, 180]
+	[82, 354],
+	[74, 306]
 ];
 
 function frontBaseHairClip(config: AvatarConfig): readonly StagePoint[] | undefined {
 	if (config.hairStyle === 'natural') return undefined;
-	if (config.viewAngle === 'three-quarter' && config.gender === 'female' && config.outfit === 'almamater') {
-		return CLIP_FEMALE_3Q_HAIR;
+	if (config.viewAngle === 'three-quarter') {
+		return config.gender === 'female' && config.outfit === 'almamater'
+			? CLIP_FEMALE_3Q_HAIR
+			: undefined;
 	}
 	if (!isFrontOverlayAngle(config.viewAngle)) return undefined;
 	if (config.gender === 'male') return CLIP_MALE_FRONT_HAIR;
@@ -256,6 +269,14 @@ export function placementFor(layer: ResolvedLayer, config: AvatarConfig): LayerP
 			: fromBox(LAYER_BOXES.faceMale, 'auto');
 	}
 	if (layer.id === 'outfit') {
+		if (config.viewAngle === 'three-quarter') {
+			return fromBox(
+				config.outfit === 'almamater'
+					? LAYER_BOXES.outfitThreeQuarterLong
+					: LAYER_BOXES.outfitThreeQuarter,
+				'auto'
+			);
+		}
 		if (config.viewAngle === 'side') {
 			return fromBox(LAYER_BOXES.outfitSide, 'auto');
 		}

@@ -134,10 +134,11 @@ function usesCustomSideBackHair(hairStyle: HairStyleId): boolean {
 }
 
 /**
- * Full-body base for front/3-4 uses official full-body chibi renders whenever
+ * Full-body base for Front uses official full-body chibi renders whenever
  * available so head, sleeves, skirt/shorts, and shoes never clash.
- * Side & back views use official female almamater PNGs when hair is unmodified,
- * or calibrated smooth vector chibi silhouettes paired with the official side/back outfit PNGs.
+ * Three-quarter, Side & Back views use official female almamater PNGs when
+ * supported, or calibrated smooth vector chibi silhouettes paired with the
+ * official three-quarter / side / back outfit PNGs.
  */
 export function baseSource(
 	gender: Gender,
@@ -147,10 +148,10 @@ export function baseSource(
 ): CatalogSource {
 	const key = MANIFEST_OUTFIT[outfit];
 
-	if (isFrontOverlayAngle(angle)) {
+	if (angle === 'front') {
 		if (gender === 'female') {
 			if (outfit === 'almamater') {
-				const base = assetById(`base.${angle}.female`);
+				const base = assetById('base.front.female');
 				if (base) return { kind: 'image', src: base.src, label: base.label };
 			} else {
 				const fitted = assetById(`outfit.${key}.fitted-preview.female`);
@@ -160,6 +161,18 @@ export function baseSource(
 			const fitted = assetById(`outfit.${key}.fitted-preview.male`);
 			if (fitted) return { kind: 'image', src: fitted.src, label: fitted.label };
 		}
+	}
+
+	if (angle === 'three-quarter') {
+		if (gender === 'female' && outfit === 'almamater') {
+			const base = assetById('base.three-quarter.female');
+			if (base) return { kind: 'image', src: base.src, label: base.label };
+		}
+		return {
+			kind: 'overlay',
+			overlayId: `base-${gender}-three-quarter`,
+			label: `${gender} chibi three-quarter silhouette`
+		};
 	}
 
 	// Side / Back
@@ -176,8 +189,8 @@ export function baseSource(
 }
 
 /**
- * Separate outfit torso layer is only needed on Side / Back views where the
- * base is a neutral chibi silhouette (front/3-4 full-body renders already wear it).
+ * Separate outfit torso layer is needed on 3/4, Side & Back views where the
+ * base is a vector chibi silhouette (front and female 3/4 almamater are full-body renders).
  */
 export function outfitSource(
 	gender: Gender,
@@ -185,7 +198,12 @@ export function outfitSource(
 	angle: ViewAngle,
 	hairStyle: HairStyleId = 'natural'
 ): CatalogSource | null {
-	if (isFrontOverlayAngle(angle)) return null;
+	if (angle === 'front') return null;
+	if (angle === 'three-quarter') {
+		if (gender === 'female' && outfit === 'almamater') return null;
+		const asset = assetById(`outfit.${MANIFEST_OUTFIT[outfit]}.three-quarter.${gender}`);
+		return asset ? { kind: 'image', src: asset.src, label: asset.label } : null;
+	}
 	if (gender === 'female' && outfit === 'almamater') {
 		if (!usesCustomSideBackHair(hairStyle)) return null;
 		const blazer = assetById(`outfit.almamater.${angle}.male`);
@@ -315,7 +333,9 @@ export const LAYER_BOXES = {
 	base: { x: 0, y: 0, w: 512, h: 768 },
 	faceFemale: { x: 13, y: 18, w: 486, h: 486 },
 	faceMale: { x: 28, y: -8, w: 456, h: 456 },
-	outfitSide: { x: 132, y: 402, w: 248, h: 176 },
-	outfitBack: { x: 108, y: 394, w: 296, h: 214 },
-	outfitBackLong: { x: 86, y: 382, w: 340, h: 236 }
+	outfitThreeQuarter: { x: 86, y: 398, w: 312, h: 200 },
+	outfitThreeQuarterLong: { x: 78, y: 390, w: 332, h: 214 },
+	outfitSide: { x: 118, y: 404, w: 276, h: 174 },
+	outfitBack: { x: 96, y: 396, w: 320, h: 204 },
+	outfitBackLong: { x: 84, y: 388, w: 344, h: 222 }
 } as const satisfies Record<string, StageBox>;
