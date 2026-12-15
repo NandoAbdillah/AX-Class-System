@@ -91,7 +91,7 @@
 			<header class="ax-assist__head">
 				<div>
 					<strong class="font-display">Asisten Ruang A10</strong>
-					<span class="ax-assist__sub">Data langsung PostgreSQL Gedung A10</span>
+					<span class="ax-assist__sub">Info ruang & jadwal Gedung A10</span>
 				</div>
 				<button
 					type="button"

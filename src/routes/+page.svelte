@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
+	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
+	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
+	import type { AvatarConfig } from '#lib/studio/types.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
 
 	let { data } = $props();
@@ -12,6 +16,19 @@
 	let stageMode = $state<StageMode>('iso');
 	let previewFloor = $state<FloorKey>('1');
 	let previewA11y = $state(false);
+	let avatarModalOpen = $state(false);
+	let localAvatar = $state<Partial<AvatarConfig> | Record<string, unknown> | null>(null);
+	let avatarInsideRoom = $state<TwinRoom | null>(null);
+	let selectedPreviewRoomId = $state<number | null>(null);
+
+	const effectiveAvatar = $derived(data.user?.avatar_config ?? localAvatar ?? DEFAULT_AVATAR);
+
+	onMount(() => {
+		try {
+			const raw = localStorage.getItem('lyfeeax-avatar');
+			if (raw) localAvatar = JSON.parse(raw);
+		} catch {}
+	});
 
 	const rooms = $derived((data.rooms ?? []) as TwinRoom[]);
 	const openCount = $derived(rooms.filter((r) => r.status_ruang === 'kosong').length);
@@ -172,6 +189,14 @@
 					>
 						Jalur Inklusi
 					</button>
+
+					<button
+						type="button"
+						class="a11y-toggle"
+						onclick={() => (avatarModalOpen = true)}
+					>
+						Kustomisasi Avatar
+					</button>
 				</div>
 			{:else}
 				<p class="stage-mode-note font-mono">
@@ -183,26 +208,59 @@
 		{#if stageMode === '3d'}
 			<Campus3DExplorer
 				{rooms}
-				initialAvatar={data.user?.avatar_config}
+				initialAvatar={effectiveAvatar}
 				isLoggedIn={Boolean(data.user)}
 				onselectroom={openRoomInTwin}
 			/>
 		{:else}
-			<FloorDiorama3D
-				{rooms}
-				activeFloor={previewFloor}
-				accessibilityMode={previewA11y}
-				avatarConfig={data.user?.avatar_config ?? null}
-				compact={true}
-				onselectroom={openRoomInTwin}
-			/>
+			<div class="diorama-wrap">
+				<FloorDiorama3D
+					{rooms}
+					activeFloor={previewFloor}
+					selectedRoomId={selectedPreviewRoomId}
+					accessibilityMode={previewA11y}
+					avatarConfig={effectiveAvatar}
+					compact={false}
+					onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
+					onavatarroomchange={(room) => (avatarInsideRoom = room)}
+					onfloorchange={(next) => (previewFloor = next)}
+				/>
+			</div>
 
-			<p class="stage-caption">
-				Seret untuk memutar diorama 3D Gedung A10, atau klik ruangan untuk masuk bersama avatar
-				Anda di halaman Peta 3D A10.
-			</p>
+			<div class="stage-footer">
+				<div class="presence-inline" role="status">
+					<span class="presence-dot" aria-hidden="true"></span>
+					{#if avatarInsideRoom}
+						<span>
+							Avatar di <strong class="font-mono">{avatarInsideRoom.kode_ruang}</strong> ({avatarInsideRoom.nama_ruang})
+						</span>
+						<button
+							type="button"
+							class="btn btn-primary btn-sm"
+							onclick={() => openRoomInTwin(avatarInsideRoom!)}
+						>
+							Buka Ruang
+						</button>
+					{:else}
+						<span>
+							Avatar di koridor Lantai {previewFloor === 'auditorium' ? '4' : previewFloor}. Gunakan
+							<kbd class="font-mono">WASD</kbd>, tombol arah, atau klik ruangan/koridor untuk berjalan.
+						</span>
+					{/if}
+				</div>
+			</div>
 		{/if}
 	</section>
+
+	<AvatarCustomizerModal
+		open={avatarModalOpen}
+		initialConfig={effectiveAvatar}
+		isLoggedIn={Boolean(data.user)}
+		onclose={() => (avatarModalOpen = false)}
+		onsaved={(cfg) => {
+			localAvatar = cfg;
+		}}
+	/>
 
 	<section class="quality-band" aria-labelledby="rated-heading">
 		<div class="rated-column">
@@ -219,7 +277,7 @@
 
 			{#if (data.topRatedRooms ?? []).length === 0}
 				<div class="empty-panel">
-					<p class="empty-panel__title">Belum ada ulasan fasilitas yang tercatat di database.</p>
+					<p class="empty-panel__title">Belum ada ulasan fasilitas yang tercatat saat ini.</p>
 					<p class="empty-panel__desc">
 						Setelah selesai menggunakan kelas atau laboratorium, buka ruang terkait di Peta A10 lalu
 						kirim penilaian AC dan proyektor untuk memperoleh +15 XP.
@@ -305,8 +363,7 @@
 				<div>
 					<h2 id="schedule-heading">Agenda & Peminjaman Ruang Terdekat</h2>
 					<p class="section-sub">
-						Dilindungi aturan anti-bentrok PostgreSQL (<code class="font-mono">btree_gist</code>)
-						agar dua kelas tidak pernah menempati jam yang sama.
+						Jadwal otomatis dicek agar dua kelas tidak pernah menempati jam yang sama.
 					</p>
 				</div>
 				<a href="/booking" class="text-link">Lihat Semua Jadwal</a>
@@ -408,7 +465,7 @@
 			<div class="xp-box" aria-labelledby="xp-heading">
 				<div class="section-head">
 					<h2 id="xp-heading">Peringkat Kontributor XP</h2>
-					<span class="code-tag">LIVE DB</span>
+					<span class="code-tag">AKTIF</span>
 				</div>
 
 				{#if (data.leaderboard ?? []).length === 0}
@@ -625,10 +682,29 @@
 		color: var(--state-a11y);
 	}
 
-	.stage-caption {
-		font-size: 0.8rem;
-		color: var(--text-muted);
-		line-height: 1.45;
+	.stage-footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+	}
+
+	.presence-inline {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		font-size: 0.82rem;
+		color: var(--text-secondary);
+	}
+
+	.presence-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--state-open);
+		flex-shrink: 0;
 	}
 
 	.quality-band {

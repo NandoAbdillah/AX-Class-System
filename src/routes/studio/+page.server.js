@@ -261,7 +261,7 @@ export const actions = {
 
 	saveAvatar: async ({ request, locals }) => {
 		if (!locals.user) {
-			return fail(401, { error: 'Masuk akun diperlukan untuk menyimpan avatar ke database.' });
+			return fail(401, { error: 'Masuk akun diperlukan untuk menyimpan avatar.' });
 		}
 		const fd = await request.formData();
 		const raw = String(fd.get('avatar_json') ?? '');

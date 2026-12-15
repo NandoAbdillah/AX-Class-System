@@ -637,12 +637,102 @@ export function isWalkablePoint(x: number, z: number): boolean {
 	const inEast =
 		x >= BUILDING_FOOTPRINT.eastSpine.minX + margin &&
 		x <= BUILDING_FOOTPRINT.eastSpine.maxX - margin &&
-		z >= BUILDING_FOOTPRINT.eastSpine.minZ &&
-		z <= BUILDING_FOOTPRINT.eastSpine.maxZ;
+		z >= BUILDING_FOOTPRINT.northWing.maxZ - margin &&
+		z <= BUILDING_FOOTPRINT.southWing.minZ + margin;
 	const inSouth =
 		x >= BUILDING_FOOTPRINT.southWing.minX + margin &&
 		x <= BUILDING_FOOTPRINT.southWing.maxX - margin &&
 		z >= BUILDING_FOOTPRINT.southWing.minZ + margin &&
 		z <= BUILDING_FOOTPRINT.southWing.maxZ - margin;
 	return inNorth || inEast || inSouth;
+}
+
+const WALL_PAD = 0.26;
+const DOOR_HALF_GAP = 0.86;
+
+export function getRoomDoorWaypoints(spec: A10RoomSpec): {
+	inside: { x: number; z: number };
+	outside: { x: number; z: number };
+} {
+	const { x, z, side } = spec.door;
+	if (side === 'n') {
+		return { inside: { x, z: z + 0.85 }, outside: { x, z: z - 1.05 } };
+	}
+	if (side === 's') {
+		return { inside: { x, z: z - 0.85 }, outside: { x, z: z + 1.05 } };
+	}
+	if (side === 'w') {
+		return { inside: { x: x + 0.85, z }, outside: { x: x - 1.05, z } };
+	}
+	return { inside: { x: x - 0.85, z }, outside: { x: x + 1.05, z } };
+}
+
+function crossesWall(fromCoord: number, toCoord: number, wallCoord: number): boolean {
+	if ((fromCoord - wallCoord) * (toCoord - wallCoord) <= 0 && fromCoord !== toCoord) {
+		return true;
+	}
+	const nextDist = Math.abs(toCoord - wallCoord);
+	const prevDist = Math.abs(fromCoord - wallCoord);
+	return nextDist < WALL_PAD && nextDist < prevDist;
+}
+
+/**
+ * Prevents the avatar from walking through room partition walls or jumping directly
+ * between adjacent rooms, allowing passage only through actual doorway openings.
+ */
+export function canMoveBetween(
+	floor: FloorKey,
+	fromX: number,
+	fromZ: number,
+	toX: number,
+	toZ: number
+): boolean {
+	if (!isWalkablePoint(toX, toZ)) return false;
+
+	const specs = floor === 'auditorium' ? getFloorRoomsSpec('4') : getFloorRoomsSpec(floor);
+
+	for (const spec of specs) {
+		const left = spec.bounds.x - spec.bounds.w / 2;
+		const right = spec.bounds.x + spec.bounds.w / 2;
+		const top = spec.bounds.z - spec.bounds.d / 2;
+		const bottom = spec.bounds.z + spec.bounds.d / 2;
+
+		if (toZ >= top - WALL_PAD && toZ <= bottom + WALL_PAD) {
+			if (crossesWall(fromX, toX, left)) {
+				if (!(spec.door.side === 'w' && Math.abs(toZ - spec.door.z) <= DOOR_HALF_GAP)) {
+					return false;
+				}
+			}
+			if (crossesWall(fromX, toX, right)) {
+				if (!(spec.door.side === 'e' && Math.abs(toZ - spec.door.z) <= DOOR_HALF_GAP)) {
+					return false;
+				}
+			}
+		}
+
+		if (toX >= left - WALL_PAD && toX <= right + WALL_PAD) {
+			if (crossesWall(fromZ, toZ, top)) {
+				if (!(spec.door.side === 'n' && Math.abs(toX - spec.door.x) <= DOOR_HALF_GAP)) {
+					return false;
+				}
+			}
+			if (crossesWall(fromZ, toZ, bottom)) {
+				if (!(spec.door.side === 's' && Math.abs(toX - spec.door.x) <= DOOR_HALF_GAP)) {
+					return false;
+				}
+			}
+		}
+	}
+
+	const fromRoom = findRoomAtPosition(floor, fromX, fromZ);
+	const toRoom = findRoomAtPosition(floor, toX, toZ);
+	if (fromRoom && toRoom && fromRoom.kode_ruang !== toRoom.kode_ruang) {
+		const nearFromDoor =
+			Math.hypot(toX - fromRoom.door.x, toZ - fromRoom.door.z) <= DOOR_HALF_GAP + 0.2;
+		const nearToDoor =
+			Math.hypot(toX - toRoom.door.x, toZ - toRoom.door.z) <= DOOR_HALF_GAP + 0.2;
+		if (!nearFromDoor && !nearToDoor) return false;
+	}
+
+	return true;
 }

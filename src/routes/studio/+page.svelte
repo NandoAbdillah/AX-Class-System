@@ -42,7 +42,7 @@
 	let bookCount = $state(36);
 	let bookNote = $state('');
 	let rentEventName = $state('');
-	let rentMethod = $state('QRIS Sandbox');
+	let rentMethod = $state('QRIS');
 	let reviewRating = $state(5);
 	let reviewAc = $state('baik');
 	let reviewProj = $state('baik');
@@ -103,7 +103,7 @@
 		{ id: '3', label: 'Lantai 3', sub: 'Lab TI & Musholla' },
 		{ id: '4', label: 'Lantai 4', sub: 'Kelas & Auditorium' },
 		{ id: 'auditorium', label: 'Auditorium', sub: 'Aula Utama A10.04.020' },
-		{ id: '3d', label: 'Eksterior 3D', sub: 'Model Gedung A10.glb' }
+		{ id: '3d', label: 'Eksterior 3D', sub: 'Tampak Luar Gedung A10' }
 	];
 
 	const CATEGORY_LABELS: Record<string, string> = {
@@ -155,7 +155,7 @@
 			roomActionTab = 'sewa';
 		}
 		if (room.kode_ruang) {
-			dioramaRef?.focusOnRoomCode(room.kode_ruang);
+			dioramaRef?.focusOnRoomCode(room.kode_ruang, false);
 		}
 	}
 
@@ -266,7 +266,16 @@
 					{accessibilityMode}
 					avatarConfig={effectiveAvatar}
 					insetRightPx={drawerOpen ? 392 : 0}
-					onselectroom={(r) => focusRoom(r)}
+					onselectroom={(r) => {
+						selectedRoomId = r.id_ruang;
+						sideTab = 'room';
+						drawerOpen = true;
+						qrTokenInput = '';
+						if (r.tipe_ruang === 'auditorium') {
+							roomActionTab = 'sewa';
+						}
+					}}
+					onfloorchange={(next) => selectFloor(next)}
 					onavatarroomchange={(r) => {
 						avatarInsideRoom = r;
 						if (r) selectedRoomId = r.id_ruang;
@@ -674,7 +683,7 @@
 									<div class="action-section">
 										<h3>Booking Kelas Kuliah (Gratis)</h3>
 										<p class="helper-copy">
-											Dilindungi constraint <code class="font-mono">cegah_bentrok_ruang</code> PostgreSQL.
+											Jadwal otomatis dicek agar tidak bentrok dengan kelas lain.
 										</p>
 										{#if !data.user}
 											<div class="login-prompt">
@@ -754,7 +763,7 @@
 										</div>
 										{#if !data.user}
 											<div class="login-prompt">
-												<p>Masuk akun untuk menerbitkan invoice Payment Gateway Sandbox.</p>
+												<p>Masuk akun untuk mengajukan sewa dan menerbitkan tagihan.</p>
 												<a href="/login" class="btn btn-primary btn-sm">Masuk Akun</a>
 											</div>
 										{:else}
@@ -791,15 +800,15 @@
 													</div>
 												</div>
 												<div class="field-group">
-													<label for="rt-method">Kanal Pembayaran Sandbox</label>
+													<label for="rt-method">Metode Pembayaran</label>
 													<select id="rt-method" name="metode_bayar" bind:value={rentMethod}>
-														<option value="QRIS Sandbox">QRIS Sandbox (Midtrans/Xendit Sim)</option>
-														<option value="Virtual Account BNI">Virtual Account BNI Sandbox</option>
-														<option value="Virtual Account Mandiri">Virtual Account Mandiri Sandbox</option>
+														<option value="QRIS">QRIS</option>
+														<option value="Virtual Account BNI">Virtual Account BNI</option>
+														<option value="Virtual Account Mandiri">Virtual Account Mandiri</option>
 													</select>
 												</div>
 												<button type="submit" class="btn btn-primary full-width" disabled={submitting}>
-													{submitting ? 'Menerbitkan...' : 'Buat Invoice Sandbox'}
+													{submitting ? 'Memproses...' : 'Buat Tagihan Sewa'}
 												</button>
 											</form>
 

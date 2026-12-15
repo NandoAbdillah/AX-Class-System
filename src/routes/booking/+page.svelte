@@ -13,7 +13,7 @@
 	let jumlahMahasiswa = $state('36');
 	let catatan = $state('');
 	let namaAcara = $state('');
-	let metodeBayar = $state('QRIS Sandbox');
+	let metodeBayar = $state('QRIS');
 	let filterRuang = $state('semua');
 	let loading = $state(false);
 
@@ -221,7 +221,7 @@
 					</button>
 				</form>
 			{:else}
-				<h2 id="form-heading">Sewa Auditorium & Ruang Kegiatan (Sandbox)</h2>
+				<h2 id="form-heading">Sewa Auditorium & Ruang Kegiatan</h2>
 				<form
 					method="POST"
 					action="?/rentRoom"
@@ -293,16 +293,16 @@
 					/>
 
 					<div class="field">
-						<label for="metode_bayar">Kanal Payment Gateway (Simulasi Sandbox)</label>
+						<label for="metode_bayar">Metode Pembayaran</label>
 						<select id="metode_bayar" name="metode_bayar" bind:value={metodeBayar}>
-							<option value="QRIS Sandbox">QRIS Sandbox</option>
-							<option value="VA BNI Sandbox">Virtual Account BNI Sandbox</option>
-							<option value="VA Mandiri Sandbox">Virtual Account Mandiri Sandbox</option>
+							<option value="QRIS">QRIS</option>
+							<option value="VA BNI">Virtual Account BNI</option>
+							<option value="VA Mandiri">Virtual Account Mandiri</option>
 						</select>
 					</div>
 
 					<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-						{loading ? 'Menerbitkan invoice...' : 'Buat Invoice Sewa Sandbox'}
+						{loading ? 'Memproses...' : 'Buat Tagihan Sewa'}
 					</button>
 				</form>
 			{/if}
@@ -313,7 +313,7 @@
 				<section class="list-card" aria-labelledby="invoice-heading">
 					<div class="list-head">
 						<h2 id="invoice-heading">Invoice Sewa Ruang ({data.invoices.length})</h2>
-						<span class="code-tag">PAYMENT SANDBOX</span>
+						<span class="code-tag">TAGIHAN SEWA</span>
 					</div>
 
 					<ul class="invoice-list">
@@ -409,7 +409,7 @@
 				</div>
 
 				{#if loading}
-					<p class="state-box" role="status">Menyinkronkan jadwal dengan database Neon...</p>
+					<p class="state-box" role="status">Memuat jadwal ruangan...</p>
 				{:else if filteredBookings.length === 0}
 					<div class="state-box">
 						<p>Tidak ada jadwal peminjaman pada filter ruang ini.</p>

@@ -6,14 +6,16 @@
 	 * room-specific low-poly furniture, live Neon PostgreSQL room statuses, checked-in
 	 * chibi occupant sprites, and a user-controlled walkable chibi avatar.
 	 */
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type * as THREE from 'three';
 	import {
 		A10_SPEC_BY_CODE,
 		BUILDING_FOOTPRINT,
+		canMoveBetween,
 		findRoomAtPosition,
 		getDefaultSpawnPoint,
 		getFloorRoomsSpec,
+		getRoomDoorWaypoints,
 		isWalkablePoint,
 		type A10RoomSpec,
 		type FloorKey
@@ -83,6 +85,7 @@
 		insetRightPx?: number;
 		onselectroom?: (room: TwinRoom) => void;
 		onavatarroomchange?: (room: TwinRoom | null) => void;
+		onfloorchange?: (floor: FloorKey) => void;
 	}
 
 	let {
@@ -95,13 +98,16 @@
 		compact = false,
 		insetRightPx = 0,
 		onselectroom,
-		onavatarroomchange
+		onavatarroomchange,
+		onfloorchange
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement>();
 	let canvasEl = $state<HTMLCanvasElement>();
 	let roomPins = $state<ProjectedRoomPin[]>([]);
 	let bubblePins = $state<ProjectedBubblePin[]>([]);
+	let stairPins = $state<Array<{ id: 'north' | 'south'; label: string; x: number; y: number; visible: boolean }>>([]);
+	let nearStair = $state<'north' | 'south' | null>(null);
 	let webglReady = $state(false);
 	let webglError = $state('');
 	let currentAvatarRoomCode = $state<string | null>(null);
@@ -116,6 +122,9 @@
 	let occupantGroup: THREE.Group | null = null;
 	let walkPlane: THREE.Mesh | null = null;
 	let roomFloorMeshes = new Map<string, THREE.Mesh>();
+	let stairMeshes: THREE.Mesh[] = [];
+	let pendingStairSpawn: 'north' | 'south' | null = null;
+	let lastBuiltFloor: FloorKey | null = null;
 	let playerSprite: THREE.Sprite | null = null;
 	let playerShadow: THREE.Mesh | null = null;
 	let playerTexture: THREE.CanvasTexture | null = null;
@@ -156,7 +165,7 @@
 
 	// Avatar movement state (local coordinates within the C-shape floor)
 	let avatarPos = { x: 4.0, z: 0.5 };
-	let avatarTarget: { x: number; z: number } | null = null;
+	let avatarWaypoints: Array<{ x: number; z: number }> = [];
 	let walkBobPhase = 0;
 	const keysDown = new Set<string>();
 	const touchPadDir = { dx: 0, dz: 0 };
@@ -181,25 +190,27 @@
 		const ready = webglReady;
 		const floor = activeFloor;
 		if (!ready || !three || !scene) return;
-		const spawn = getDefaultSpawnPoint(floor);
-		avatarPos = { ...spawn };
-		avatarTarget = null;
-		lastAvatarEmitCode = undefined;
-		currentAvatarRoomCode = null;
-		activeCamMode = 'overview';
-		rebuildFloor(floor);
-		rebuildOccupants();
-		applyCameraPreset('overview', floor);
-	});
+		if (lastBuiltFloor === floor) return;
+		lastBuiltFloor = floor;
 
-	$effect(() => {
-		const ready = webglReady;
-		const rightInset = insetRightPx;
-		if (!ready || !three || !camera) return;
-		void rightInset;
-		if (activeCamMode === 'overview') {
-			applyCameraPreset('overview', activeFloor);
-		}
+		untrack(() => {
+			const stairSpawn = pendingStairSpawn;
+			pendingStairSpawn = null;
+			const spawn =
+				stairSpawn === 'north'
+					? { x: BUILDING_FOOTPRINT.northStair.x, z: -6.4 }
+					: stairSpawn === 'south'
+						? { x: BUILDING_FOOTPRINT.southStair.x, z: BUILDING_FOOTPRINT.southStair.z }
+						: getDefaultSpawnPoint(floor);
+			avatarPos = { ...spawn };
+			avatarWaypoints = [];
+			lastAvatarEmitCode = undefined;
+			currentAvatarRoomCode = null;
+			if (!stairSpawn) activeCamMode = 'overview';
+			rebuildFloor(floor);
+			rebuildOccupants();
+			if (!stairSpawn) applyCameraPreset('overview', floor);
+		});
 	});
 
 	$effect(() => {
@@ -304,6 +315,7 @@
 			renderer = null;
 			scene = null;
 			camera = null;
+			lastBuiltFloor = null;
 		};
 	});
 
@@ -482,6 +494,7 @@
 		if (!three || !floorGroup) return;
 		disposeGroup(floorGroup);
 		roomFloorMeshes.clear();
+		stairMeshes = [];
 		a11yGroup = null;
 
 		const pal = paletteForTheme(docTheme());
@@ -544,8 +557,8 @@
 		}
 
 		// North & South Staircases (TG from Denah A10)
-		buildStairwell(floorGroup, BUILDING_FOOTPRINT.northStair.x, BUILDING_FOOTPRINT.northStair.z, pal);
-		buildStairwell(floorGroup, BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z, pal);
+		buildStairwell(floorGroup, BUILDING_FOOTPRINT.northStair.x, BUILDING_FOOTPRINT.northStair.z, pal, 'north');
+		buildStairwell(floorGroup, BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z, pal, 'south');
 
 		// Outer low cutaway perimeter rim
 		const outerWallMat = new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.75 });
@@ -575,15 +588,30 @@
 		parent: THREE.Group,
 		cx: number,
 		cz: number,
-		pal: ReturnType<typeof paletteForTheme>
+		pal: ReturnType<typeof paletteForTheme>,
+		stairId: 'north' | 'south'
 	): void {
 		if (!three) return;
+		const padMat = new three.MeshStandardMaterial({
+			color: 0xb54010,
+			roughness: 0.7,
+			transparent: true,
+			opacity: 0.28
+		});
+		const pad = new three.Mesh(new three.BoxGeometry(2.8, 0.04, 2.8), padMat);
+		pad.position.set(cx, 0.22, cz);
+		pad.userData = { stairId };
+		parent.add(pad);
+		stairMeshes.push(pad);
+
 		const mat = new three.MeshStandardMaterial({ color: pal.stair, roughness: 0.8 });
 		for (let i = 0; i < 6; i++) {
 			const step = new three.Mesh(new three.BoxGeometry(2.4, 0.14, 0.36), mat);
 			step.position.set(cx, 0.26 + i * 0.14, cz - 0.9 + i * 0.36);
 			step.receiveShadow = true;
+			step.userData = { stairId };
 			parent.add(step);
+			stairMeshes.push(step);
 		}
 	}
 
@@ -939,13 +967,76 @@
 		targetPolar = 0.84;
 	}
 
-	export function focusOnRoomCode(kode: string): void {
+	function currentFloorNumber(): number {
+		if (activeFloor === 'auditorium') return 4;
+		return Math.min(4, Math.max(1, Number(activeFloor) || 1));
+	}
+
+	function useStair(dir: 'up' | 'down'): void {
+		if (!onfloorchange) return;
+		const cur = currentFloorNumber();
+		const nextNum = dir === 'up' ? Math.min(4, cur + 1) : Math.max(1, cur - 1);
+		if (nextNum === cur) return;
+		pendingStairSpawn = nearStair ?? 'north';
+		onfloorchange(String(nextNum) as FloorKey);
+	}
+
+	function setWalkDestination(tx: number, tz: number): void {
+		const spineX = 4.0;
+		const northCorridorZ = -6.9;
+		const southCorridorZ = 7.4;
+
+		const fromRoom = findRoomAtPosition(activeFloor, avatarPos.x, avatarPos.z);
+		const toRoom = findRoomAtPosition(activeFloor, tx, tz);
+		const sameRoom = Boolean(fromRoom && toRoom && fromRoom.kode_ruang === toRoom.kode_ruang);
+
+		const waypoints: Array<{ x: number; z: number }> = [];
+		let startPt = { x: avatarPos.x, z: avatarPos.z };
+
+		if (fromRoom && !sameRoom) {
+			const fromDoor = getRoomDoorWaypoints(fromRoom);
+			waypoints.push(fromDoor.inside, fromDoor.outside);
+			startPt = fromDoor.outside;
+		}
+
+		const endDoor = toRoom && !sameRoom ? getRoomDoorWaypoints(toRoom) : null;
+		const corrTarget = endDoor ? endDoor.outside : { x: tx, z: tz };
+
+		const fromNorth = startPt.z < -4.5;
+		const fromSouth = startPt.z > 5.5;
+		const toNorth = corrTarget.z < -4.5;
+		const toSouth = corrTarget.z > 5.5;
+
+		// Route through East Spine corridor when crossing between North & South wings
+		if ((fromNorth && !toNorth) || (fromSouth && !toSouth) || (toNorth && !fromNorth) || (toSouth && !fromSouth)) {
+			if (fromNorth && (startPt.x < 2.5 || toSouth || corrTarget.x < 2.5)) {
+				waypoints.push({ x: spineX, z: northCorridorZ });
+			} else if (fromSouth && (startPt.x < 2.5 || toNorth || corrTarget.x < 2.5)) {
+				waypoints.push({ x: spineX, z: southCorridorZ });
+			}
+			if (toNorth && !fromNorth) {
+				waypoints.push({ x: spineX, z: northCorridorZ });
+			} else if (toSouth && !fromSouth) {
+				waypoints.push({ x: spineX, z: southCorridorZ });
+			}
+		}
+
+		if (endDoor) {
+			waypoints.push(endDoor.outside, endDoor.inside);
+		}
+		waypoints.push({ x: tx, z: tz });
+		avatarWaypoints = waypoints;
+	}
+
+	export function focusOnRoomCode(kode: string, moveCamera = false): void {
 		const spec = A10_SPEC_BY_CODE.get(kode);
 		if (!spec) return;
-		avatarTarget = { x: spec.bounds.x, z: spec.bounds.z };
-		targetLook = { x: spec.bounds.x, y: 0.5, z: spec.bounds.z };
-		targetRadius = Math.max(12.5, Math.min(20, spec.bounds.w + 9));
-		activeCamMode = 'room';
+		setWalkDestination(spec.bounds.x, spec.bounds.z);
+		if (moveCamera) {
+			targetLook = { x: spec.bounds.x, y: 0.5, z: spec.bounds.z };
+			targetRadius = Math.max(12.5, Math.min(20, spec.bounds.w + 9));
+			activeCamMode = 'room';
+		}
 	}
 
 	export function setCameraPreset(mode: CameraMode): void {
@@ -967,14 +1058,14 @@
 
 		const nextX = avatarPos.x + worldDx;
 		const nextZ = avatarPos.z + worldDz;
-		if (isWalkablePoint(nextX, nextZ)) {
+		if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, nextX, nextZ)) {
 			avatarPos = { x: nextX, z: nextZ };
-		} else if (isWalkablePoint(nextX, avatarPos.z)) {
+		} else if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, nextX, avatarPos.z)) {
 			avatarPos = { x: nextX, z: avatarPos.z };
-		} else if (isWalkablePoint(avatarPos.x, nextZ)) {
+		} else if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, avatarPos.x, nextZ)) {
 			avatarPos = { x: avatarPos.x, z: nextZ };
 		}
-		avatarTarget = null;
+		avatarWaypoints = [];
 	}
 
 	function tick(now: number): void {
@@ -998,22 +1089,29 @@
 			const len = Math.hypot(moveX, moveZ);
 			stepWalkDirection(moveX / len, moveZ / len, dt);
 			isWalking = true;
-		} else if (avatarTarget) {
-			const dx = avatarTarget.x - avatarPos.x;
-			const dz = avatarTarget.z - avatarPos.z;
+		} else if (avatarWaypoints.length > 0) {
+			const currentTarget = avatarWaypoints[0];
+			const dx = currentTarget.x - avatarPos.x;
+			const dz = currentTarget.z - avatarPos.z;
 			const dist = Math.hypot(dx, dz);
-			if (dist < 0.16) {
-				avatarPos = { ...avatarTarget };
-				avatarTarget = null;
+			if (dist < 0.22) {
+				avatarPos = { ...currentTarget };
+				avatarWaypoints.shift();
 			} else {
 				const step = Math.min(dist, 6.8 * dt);
 				const nx = avatarPos.x + (dx / dist) * step;
 				const nz = avatarPos.z + (dz / dist) * step;
-				if (isWalkablePoint(nx, nz)) {
+				if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, nx, nz)) {
 					avatarPos = { x: nx, z: nz };
 					isWalking = true;
+				} else if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, nx, avatarPos.z)) {
+					avatarPos = { x: nx, z: avatarPos.z };
+					isWalking = true;
+				} else if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, avatarPos.x, nz)) {
+					avatarPos = { x: avatarPos.x, z: nz };
+					isWalking = true;
 				} else {
-					avatarTarget = null;
+					avatarWaypoints = [];
 				}
 			}
 		}
@@ -1041,6 +1139,18 @@
 			const matched = insideCode ? (roomsByCode.get(insideCode) ?? null) : null;
 			onavatarroomchange?.(matched);
 		}
+
+		// Detect staircase proximity for floor navigation
+		const dNorth = Math.hypot(
+			avatarPos.x - BUILDING_FOOTPRINT.northStair.x,
+			avatarPos.z - BUILDING_FOOTPRINT.northStair.z
+		);
+		const dSouth = Math.hypot(
+			avatarPos.x - BUILDING_FOOTPRINT.southStair.x,
+			avatarPos.z - BUILDING_FOOTPRINT.southStair.z
+		);
+		const nextStair = dNorth <= 2.4 ? 'north' : dSouth <= 2.4 ? 'south' : null;
+		if (nextStair !== nearStair) nearStair = nextStair;
 
 		// Follow camera smoothly tracks avatar
 		if (activeCamMode === 'follow') {
@@ -1123,6 +1233,27 @@
 			});
 		}
 		bubblePins = nextBubbles;
+
+		const stairDefs: Array<{ id: 'north' | 'south'; label: string; x: number; z: number }> = [
+			{ id: 'north', label: 'Tangga Utara', x: BUILDING_FOOTPRINT.northStair.x, z: BUILDING_FOOTPRINT.northStair.z },
+			{ id: 'south', label: 'Tangga Selatan', x: BUILDING_FOOTPRINT.southStair.x, z: BUILDING_FOOTPRINT.southStair.z }
+		];
+		const nextStairPins = [];
+		for (const st of stairDefs) {
+			projVec.set(st.x, 1.5, st.z);
+			projVec.project(camera);
+			const sVis = projVec.z > -1 && projVec.z < 1;
+			const sx = (projVec.x * 0.5 + 0.5) * viewW;
+			const sy = (-projVec.y * 0.5 + 0.5) * viewH;
+			nextStairPins.push({
+				id: st.id,
+				label: st.label,
+				x: sx,
+				y: sy,
+				visible: sVis && sx > -40 && sx < viewW + 40 && sy > -20 && sy < viewH + 20
+			});
+		}
+		stairPins = nextStairPins;
 	}
 
 	function handlePointerDown(event: PointerEvent): void {
@@ -1169,6 +1300,22 @@
 		pointerVec.y = -((clientY - rect.top) / rect.height) * 2 + 1;
 		raycaster.setFromCamera(pointerVec, camera);
 
+		// Check staircase click -> walk directly to staircase
+		if (stairMeshes.length > 0) {
+			const stairHits = raycaster.intersectObjects(stairMeshes, false);
+			if (stairHits.length > 0) {
+				const stairId = stairHits[0].object.userData?.stairId as 'north' | 'south' | undefined;
+				if (stairId === 'north') {
+					setWalkDestination(BUILDING_FOOTPRINT.northStair.x, -6.4);
+					return;
+				}
+				if (stairId === 'south') {
+					setWalkDestination(BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z);
+					return;
+				}
+			}
+		}
+
 		// First test clickable room floor tiles
 		const meshes = Array.from(roomFloorMeshes.values());
 		const hits = raycaster.intersectObjects(meshes, false);
@@ -1178,7 +1325,7 @@
 				const spec = A10_SPEC_BY_CODE.get(kode);
 				const dbRoom = roomsByCode.get(kode);
 				if (spec) {
-					avatarTarget = { x: spec.bounds.x, z: spec.bounds.z };
+					setWalkDestination(spec.bounds.x, spec.bounds.z);
 				}
 				if (dbRoom) onselectroom?.(dbRoom);
 				return;
@@ -1191,7 +1338,7 @@
 			if (floorHits.length > 0) {
 				const pt = floorHits[0].point;
 				if (isWalkablePoint(pt.x, pt.z)) {
-					avatarTarget = { x: pt.x, z: pt.z };
+					setWalkDestination(pt.x, pt.z);
 				}
 			}
 		}
@@ -1218,6 +1365,14 @@
 		) {
 			if (event.code.startsWith('Arrow')) event.preventDefault();
 			keysDown.add(event.code);
+		} else if (nearStair && onfloorchange) {
+			if (event.code === 'KeyE' || event.code === 'PageUp') {
+				event.preventDefault();
+				useStair('up');
+			} else if (event.code === 'KeyQ' || event.code === 'PageDown') {
+				event.preventDefault();
+				useStair('down');
+			}
 		}
 	}
 
@@ -1283,6 +1438,18 @@
 			{/if}
 		{/each}
 
+		{#each stairPins as st (st.id)}
+			{#if st.visible}
+				<span
+					class="stair-pin"
+					class:is-near={nearStair === st.id}
+					style:transform={`translate3d(${st.x.toFixed(1)}px, ${st.y.toFixed(1)}px, 0) translate(-50%, -100%)`}
+				>
+					<span class="stair-pin__code font-mono">{st.label}</span>
+				</span>
+			{/if}
+		{/each}
+
 		{#each bubblePins as b (b.id)}
 			{#if b.visible}
 				<div
@@ -1296,6 +1463,27 @@
 			{/if}
 		{/each}
 	</div>
+
+	{#if nearStair && onfloorchange && !compact}
+		{@const floorNum = currentFloorNumber()}
+		<div class="stair-prompt" role="region" aria-label="Navigasi lantai melalui tangga">
+			<span class="stair-prompt__title">
+				{nearStair === 'north' ? 'Tangga Utara' : 'Tangga Selatan'} · Lantai {floorNum}
+			</span>
+			<div class="stair-prompt__actions">
+				{#if floorNum < 4}
+					<button type="button" class="btn btn-primary btn-sm" onclick={() => useStair('up')}>
+						▲ Naik Lt. {floorNum + 1} (E)
+					</button>
+				{/if}
+				{#if floorNum > 1}
+					<button type="button" class="btn btn-outline btn-sm" onclick={() => useStair('down')}>
+						▼ Turun Lt. {floorNum - 1} (Q)
+					</button>
+				{/if}
+			</div>
+		</div>
+	{/if}
 
 	{#if !compact}
 		<div
@@ -1625,6 +1813,58 @@
 	.pad-btn:active {
 		background: var(--accent-terracotta);
 		color: #ffffff;
+	}
+
+	.stair-pin {
+		position: absolute;
+		top: 0;
+		left: 0;
+		pointer-events: none;
+		padding: 3px 7px;
+		border-radius: var(--radius-xs);
+		background: var(--bg-surface);
+		border: 1px solid var(--border-strong);
+		color: var(--text-secondary);
+		font-size: 0.66rem;
+		font-weight: 700;
+		white-space: nowrap;
+		box-shadow: 0 3px 8px rgba(15, 23, 42, 0.14);
+	}
+
+	.stair-pin.is-near {
+		border-color: var(--accent-terracotta);
+		background: var(--accent-terracotta-soft);
+		color: var(--accent-terracotta);
+	}
+
+	.stair-prompt {
+		position: absolute;
+		left: 50%;
+		bottom: 72px;
+		transform: translateX(-50%);
+		z-index: 9;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 8px 12px;
+		padding: 9px 14px;
+		border-radius: var(--radius-md);
+		background: var(--bg-surface);
+		border: 1.5px solid var(--accent-terracotta);
+		box-shadow: var(--shadow-drawer);
+	}
+
+	.stair-prompt__title {
+		font-size: 0.82rem;
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+
+	.stair-prompt__actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
 	}
 
 	@media (max-width: 680px) {

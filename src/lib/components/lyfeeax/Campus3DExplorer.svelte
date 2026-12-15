@@ -516,7 +516,7 @@
 		buildingGroup.scale.setScalar(buildingScaleProgress);
 
 		glbStatus = 'ready';
-		showToast('Model 3D Gedung A10.glb siap dijelajahi!');
+		showToast('Model 3D Gedung A10 siap dijelajahi!');
 	}
 
 	function disposeBuilding(): void {
@@ -1150,15 +1150,13 @@
 				<span class="hud-badge">PETA 3D · GEDUNG A10</span>
 				{#if glbStatus === 'loading'}
 					<span class="hud-pill hud-pill--loading font-mono">
-						A10.glb {Math.round(glbPercent)}% ({glbLoadedMB.toFixed(1)}/{glbTotalMB > 0
-							? glbTotalMB.toFixed(1)
-							: FALLBACK_MB} MB)
+						Memuat Gedung A10 {Math.round(glbPercent)}%
 					</span>
 				{:else if glbStatus === 'ready'}
 					<!-- <span class="hud-pill hud-pill--ready font-mono">A10.glb Aktif</span> -->
 				{:else}
 					<button type="button" class="hud-pill hud-pill--error" onclick={loadBuildingGlb}>
-						Gagal muat GLB · Coba lagi
+						Gagal memuat model · Coba lagi
 					</button>
 				{/if}
 				<!-- <span class="hud-pill font-mono hide-sm"> -->

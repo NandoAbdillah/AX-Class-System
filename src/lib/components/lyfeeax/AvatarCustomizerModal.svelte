@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import {
 		ACCESSORY_ITEMS,
 		ANGLE_ITEMS,
@@ -84,6 +84,31 @@
 		persistLocal(draft);
 		onsaved?.(draft);
 		dialogEl?.close();
+	}
+
+	async function handleSaveProfile() {
+		if (saving) return;
+		saving = true;
+		feedback = '';
+		try {
+			const res = await fetch('/api/avatar', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ avatar_config: draft })
+			});
+			if (!res.ok) {
+				feedback = 'Gagal menyimpan tampilan avatar.';
+				return;
+			}
+			persistLocal(draft);
+			onsaved?.(draft);
+			await invalidateAll();
+			dialogEl?.close();
+		} catch {
+			feedback = 'Gagal menyimpan tampilan avatar.';
+		} finally {
+			saving = false;
+		}
 	}
 
 	function handleDialogClick(event: MouseEvent) {
@@ -292,29 +317,9 @@
 
 	<div class="av-modal__foot">
 		{#if isLoggedIn}
-			<form
-				method="POST"
-				action="/studio?/saveAvatar"
-				use:enhance={() => {
-					saving = true;
-					return async ({ result, update }) => {
-						await update();
-						saving = false;
-						if (result.type === 'success') {
-							persistLocal(draft);
-							onsaved?.(draft);
-							dialogEl?.close();
-						} else {
-							feedback = 'Gagal menyimpan avatar ke database.';
-						}
-					};
-				}}
-			>
-				<input type="hidden" name="avatar_json" value={JSON.stringify(draft)} />
-				<button type="submit" class="btn btn-primary" disabled={saving}>
-					{saving ? 'Menyimpan...' : 'Simpan Avatar ke Profil'}
-				</button>
-			</form>
+			<button type="button" class="btn btn-primary" disabled={saving} onclick={handleSaveProfile}>
+				{saving ? 'Menyimpan...' : 'Simpan Avatar ke Profil'}
+			</button>
 		{:else}
 			<button type="button" class="btn btn-primary" onclick={handleSaveGuest}>
 				Simpan Avatar Lokal

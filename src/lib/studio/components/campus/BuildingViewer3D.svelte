@@ -278,7 +278,7 @@
 				(error: unknown) => {
 					loadingModel = false;
 					status = 'error';
-					failLoad('Berkas A10.glb gagal dimuat dari /studio/models/A10.glb.', error);
+					failLoad('Model 3D Gedung A10 gagal dimuat.', error);
 				}
 			);
 		} catch (error) {
@@ -591,23 +591,23 @@
 				aria-valuemin={0}
 				aria-valuemax={100}
 				aria-valuenow={Math.round(percent)}
-				aria-label="Progres pemuatan A10.glb"
+				aria-label="Progres pemuatan model 3D"
 			>
 				<span class="viewer__progress-bar" style:width={`${Math.max(4, percent)}%`}></span>
 			</div>
 			<p class="viewer__overlay-meta font-mono">
-				{loadedMB.toFixed(1)} / {totalMB > 0 ? totalMB.toFixed(1) : FALLBACK_MB} MB · A10.glb
+				{loadedMB.toFixed(1)} / {totalMB > 0 ? totalMB.toFixed(1) : FALLBACK_MB} MB
 			</p>
 		</div>
 	{:else if status === 'error'}
 		<div class="viewer__overlay viewer__overlay--error" role="alert">
-			<p class="viewer__overlay-title">Gagal Memuat A10.glb</p>
+			<p class="viewer__overlay-title">Gagal Memuat Model 3D</p>
 			<p class="viewer__overlay-meta">{errorMessage}</p>
 			<button type="button" class="btn btn-primary btn-sm" onclick={retry}>Muat Ulang</button>
 		</div>
 	{:else}
 		<p class="viewer__hint font-mono" aria-hidden="true">
-			Seret untuk putar · Gulir untuk zoom · A10.glb
+			Seret untuk putar · Gulir untuk zoom
 		</p>
 	{/if}
 

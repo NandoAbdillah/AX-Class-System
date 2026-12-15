@@ -21,7 +21,7 @@ export async function load({ locals }) {
 			invoices: [],
 			tickets: [],
 			kelas: [],
-			dbError: 'Tidak dapat terhubung ke database PostgreSQL Neon. Periksa konfigurasi DATABASE_URL.'
+			dbError: 'Tidak dapat memuat data ruangan saat ini. Silakan coba beberapa saat lagi.'
 		};
 	}
 }
