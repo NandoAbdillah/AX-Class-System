@@ -321,7 +321,7 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 	},
 	{
 		kode_ruang: 'A10.02.02',
-		nama_ruang: 'Ruang Sidang & Konsultasi Dosen',
+		nama_ruang: 'Ruang Tata Usaha (TU)',
 		lantai: 2,
 		tipe_ruang: 'dosen',
 		kapasitas: 24,
@@ -431,14 +431,14 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 		posisi_y: 0,
 		furniture: 'lab-multimedia',
 		bounds: { x: 7.3, z: -11.4, w: 9.4, d: 5.2 },
-		door: { x: 7.3, z: -8.8, side: 's' }
+		door: { x: 4.3, z: -8.8, side: 's' }
 	},
 	{
 		kode_ruang: 'A10.03.12-13',
 		nama_ruang: 'Lab Sistem Informasi A10.03.12 & 13',
 		lantai: 3,
 		tipe_ruang: 'lab',
-		kapasitas: 44,
+		kapasitas: 56,
 		ramah_difabel: false,
 		tarif_sewa: 350000,
 		fasilitas: ['40 PC Praktikum', 'Proyektor Ganda', 'AC', 'LAN Gigabit'],
@@ -446,8 +446,8 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 		posisi_x: 5,
 		posisi_y: 1,
 		furniture: 'lab-pc',
-		bounds: { x: 9.0, z: -1.3, w: 6.0, d: 7.4 },
-		door: { x: 6.0, z: -1.3, side: 'w' }
+		bounds: { x: 9.0, z: -3.2, w: 6.0, d: 11.2 },
+		door: { x: 6.0, z: -3.2, side: 'w' }
 	},
 	{
 		kode_ruang: 'A10.03.03-04',
@@ -598,8 +598,8 @@ export const A10_ROOM_SPECS: A10RoomSpec[] = [
 		posisi_x: 0,
 		posisi_y: 0,
 		furniture: 'auditorium',
-		bounds: { x: 3.5, z: -10.5, w: 17.0, d: 7.0 },
-		door: { x: -5.0, z: -10.5, side: 'w' }
+		bounds: { x: 2.5, z: -11.4, w: 18.6, d: 5.2 },
+		door: { x: -1.5, z: -8.8, side: 's' }
 	}
 ];
 
@@ -619,7 +619,7 @@ export function getFloorRoomsSpec(floor: FloorKey): A10RoomSpec[] {
 }
 
 export function findRoomAtPosition(floor: FloorKey, x: number, z: number): A10RoomSpec | null {
-	const specs = floor === 'auditorium' ? A10_ROOM_SPECS.filter((r) => r.lantai === 4) : getFloorRoomsSpec(floor);
+	const specs = getFloorRoomsSpec(floor);
 	for (const spec of specs) {
 		const halfW = spec.bounds.w / 2;
 		const halfD = spec.bounds.d / 2;
@@ -637,7 +637,7 @@ export function findRoomAtPosition(floor: FloorKey, x: number, z: number): A10Ro
 
 export function getDefaultSpawnPoint(floor: FloorKey): { x: number; z: number } {
 	if (floor === 'auditorium') {
-		return { x: -1.5, z: -9.5 };
+		return { x: -1.5, z: -6.9 };
 	}
 	return { x: 4.0, z: 0.5 };
 }
@@ -705,9 +705,10 @@ export function canMoveBetween(
 ): boolean {
 	if (!isWalkablePoint(toX, toZ)) return false;
 
-	const specs = floor === 'auditorium' ? getFloorRoomsSpec('4') : getFloorRoomsSpec(floor);
+	const specs = getFloorRoomsSpec(floor);
 
 	for (const spec of specs) {
+		const doorHalfGap = spec.furniture === 'auditorium' ? 1.12 : DOOR_HALF_GAP;
 		const left = spec.bounds.x - spec.bounds.w / 2;
 		const right = spec.bounds.x + spec.bounds.w / 2;
 		const top = spec.bounds.z - spec.bounds.d / 2;
@@ -715,12 +716,12 @@ export function canMoveBetween(
 
 		if (toZ >= top - WALL_PAD && toZ <= bottom + WALL_PAD) {
 			if (crossesWall(fromX, toX, left)) {
-				if (!(spec.door.side === 'w' && Math.abs(toZ - spec.door.z) <= DOOR_HALF_GAP)) {
+				if (!(spec.door.side === 'w' && Math.abs(toZ - spec.door.z) <= doorHalfGap)) {
 					return false;
 				}
 			}
 			if (crossesWall(fromX, toX, right)) {
-				if (!(spec.door.side === 'e' && Math.abs(toZ - spec.door.z) <= DOOR_HALF_GAP)) {
+				if (!(spec.door.side === 'e' && Math.abs(toZ - spec.door.z) <= doorHalfGap)) {
 					return false;
 				}
 			}
@@ -728,12 +729,12 @@ export function canMoveBetween(
 
 		if (toX >= left - WALL_PAD && toX <= right + WALL_PAD) {
 			if (crossesWall(fromZ, toZ, top)) {
-				if (!(spec.door.side === 'n' && Math.abs(toX - spec.door.x) <= DOOR_HALF_GAP)) {
+				if (!(spec.door.side === 'n' && Math.abs(toX - spec.door.x) <= doorHalfGap)) {
 					return false;
 				}
 			}
 			if (crossesWall(fromZ, toZ, bottom)) {
-				if (!(spec.door.side === 's' && Math.abs(toX - spec.door.x) <= DOOR_HALF_GAP)) {
+				if (!(spec.door.side === 's' && Math.abs(toX - spec.door.x) <= doorHalfGap)) {
 					return false;
 				}
 			}

@@ -675,14 +675,18 @@
 		parent.add(tile);
 		roomFloorMeshes.set(spec.kode_ruang, tile);
 
-		// Partition walls facing corridor with an actual doorway opening (gap = 1.55m)
+		// Partition walls facing corridor with an actual doorway opening
 		const wallMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.78 });
 		const wallH = spec.furniture === 'auditorium' ? 1.55 : 1.18;
-		const doorGap = 1.55;
+		const doorGap = spec.furniture === 'auditorium' ? 2.2 : 1.55;
 
-		// Left/right dividers between neighboring rooms
-		addWallSegment(parent, x - w / 2, z, 0.12, d, wallH * 0.9, wallMat);
-		addWallSegment(parent, x + w / 2, z, 0.12, d, wallH * 0.9, wallMat);
+		// Left/right dividers between neighboring rooms (skip solid full wall if door is on that side)
+		if (spec.door.side !== 'w') {
+			addWallSegment(parent, x - w / 2, z, 0.12, d, wallH * 0.9, wallMat);
+		}
+		if (spec.door.side !== 'e') {
+			addWallSegment(parent, x + w / 2, z, 0.12, d, wallH * 0.9, wallMat);
+		}
 
 		if (spec.door.side === 's') {
 			const leftSpan = Math.max(0.2, spec.door.x - doorGap / 2 - (x - w / 2));

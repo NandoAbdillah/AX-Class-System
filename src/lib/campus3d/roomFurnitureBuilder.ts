@@ -359,19 +359,19 @@ export function buildRoomInterior(
 	// 1. AUDITORIUM
 	if (spec.furniture === 'auditorium') {
 		const stageMat = new three.MeshStandardMaterial({ color: 0x8b4528, roughness: 0.65 });
-		addBox(three, parent, 3.4, 0.44, 5.4, x + w / 2 - 2.1, FLOOR_TOP_Y + 0.22, z, stageMat, true);
-		addBox(three, parent, 0.6, 0.85, 0.55, x + w / 2 - 3.3, FLOOR_TOP_Y + 0.86, z - 1.5, mats.wood, true);
-		addBox(three, parent, 0.12, 1.35, 4.4, x + w / 2 - 0.38, FLOOR_TOP_Y + 1.12, z, mats.screen);
-		addSpeakers(three, parent, x + w / 2 - 0.65, z - 2.5, x + w / 2 - 0.65, z + 2.5, mats);
-		addProjectorMount(three, parent, x - 0.5, z - 1.1, Math.PI / 2, mats);
-		addProjectorMount(three, parent, x - 0.5, z + 1.1, Math.PI / 2, mats);
+		addBox(three, parent, 3.4, 0.44, 4.4, x + w / 2 - 2.1, FLOOR_TOP_Y + 0.22, z, stageMat, true);
+		addBox(three, parent, 0.6, 0.85, 0.55, x + w / 2 - 3.3, FLOOR_TOP_Y + 0.86, z - 1.2, mats.wood, true);
+		addBox(three, parent, 0.12, 1.35, 3.6, x + w / 2 - 0.38, FLOOR_TOP_Y + 1.12, z, mats.screen);
+		addSpeakers(three, parent, x + w / 2 - 0.65, z - 2.0, x + w / 2 - 0.65, z + 2.0, mats);
+		addProjectorMount(three, parent, x + 0.4, z - 0.85, Math.PI / 2, mats);
+		addProjectorMount(three, parent, x + 0.4, z + 0.85, Math.PI / 2, mats);
 
 		for (let col = 0; col < 5; col += 1) {
-			const seatX = x - w / 2 + 2.0 + col * 2.15;
+			const seatX = x - w / 2 + 2.2 + col * 2.25;
 			for (let row = 0; row < 2; row += 1) {
-				const wingZ = row === 0 ? z - 1.55 : z + 1.55;
-				for (let s = -1; s <= 1; s += 1) {
-					addChair(three, parent, seatX, wingZ + s * 0.58, Math.PI / 2, mats.chairAccent, mats.metal);
+				const wingZ = row === 0 ? z - 1.35 : z + 1.35;
+				for (const s of [-0.34, 0.34]) {
+					addChair(three, parent, seatX, wingZ + s, Math.PI / 2, mats.chairAccent, mats.metal);
 				}
 			}
 		}
@@ -448,10 +448,12 @@ export function buildRoomInterior(
 			}
 		} else {
 			// Lab Sistem Informasi A10.03.12-13 (East wing vertical footprint)
-			for (let r = 0; r < 2; r += 1) {
-				const bz = z - 1.1 + r * 2.2;
-				addBox(three, parent, 2.45, 0.44, 1.1, x + 0.35, FLOOR_TOP_Y + 0.22, bz, mats.deskTop, true);
-				for (const sx of [-0.6, 0.6]) {
+			const benchRows = Math.max(2, Math.floor((d - 1.6) / 2.35));
+			const spanZ = (benchRows - 1) * 2.3;
+			for (let r = 0; r < benchRows; r += 1) {
+				const bz = z - spanZ / 2 + r * 2.3;
+				addBox(three, parent, 2.6, 0.44, 1.1, x + 0.35, FLOOR_TOP_Y + 0.22, bz, mats.deskTop, true);
+				for (const sx of [-0.65, 0.65]) {
 					addPcStation(three, parent, x + 0.35 + sx, bz - 0.16, 0, mats, false);
 					addChair(three, parent, x + 0.35 + sx, bz - 0.76, 0, mats.chair, mats.metal);
 					addPcStation(three, parent, x + 0.35 + sx, bz + 0.16, Math.PI, mats, false);

@@ -326,7 +326,7 @@ async function migrate() {
 		},
 		{
 			kode: 'A10.02.02',
-			nama: 'Ruang Sidang & Konsultasi Dosen',
+			nama: 'Ruang Tata Usaha (TU)',
 			lantai: 2,
 			kapasitas: 24,
 			fasilitas: ['Meja Sidang Skripsi', 'Smart TV', 'AC', 'Sound System'],
@@ -421,7 +421,7 @@ async function migrate() {
 			kode: 'A10.03.12-13',
 			nama: 'Lab Sistem Informasi A10.03.12 & 13',
 			lantai: 3,
-			kapasitas: 44,
+			kapasitas: 56,
 			fasilitas: ['40 PC Praktikum', 'Proyektor Ganda', 'AC', 'LAN Gigabit'],
 			qr: 'qr_a10_03_1213',
 			tipe: 'lab',
