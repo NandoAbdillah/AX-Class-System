@@ -22,3 +22,7 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# TTS runtime assets (synced via scripts/sync-tts-assets.mjs)
+/static/tts/wasm/
+/static/tts/models/

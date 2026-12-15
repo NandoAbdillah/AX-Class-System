@@ -11,11 +11,17 @@
 		"dev": "vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
-		"prepare": "svelte-kit sync || echo ''",
+		"sync:tts": "node scripts/sync-tts-assets.mjs",
+		"prepare": "svelte-kit sync && node scripts/sync-tts-assets.mjs",
+		"predev": "node scripts/sync-tts-assets.mjs",
+		"prebuild": "node scripts/sync-tts-assets.mjs",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
-		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json --watch"
+		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json --watch",
+		"test": "node --test tests/*.test.js",
+		"test:e2e": "playwright test"
 	},
 	"devDependencies": {
+		"@playwright/test": "^1.66.0",
 		"@sveltejs/adapter-auto": "^8.0.1",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
@@ -28,6 +34,8 @@
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
+		"@diffusionstudio/piper-wasm": "^1.0.0",
+		"onnxruntime-web": "^1.31.1",
 		"postgres": "^4.2.0",
 		"three": "^0.187.0"
 	}

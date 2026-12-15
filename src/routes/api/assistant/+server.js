@@ -1,13 +1,119 @@
 import { json } from '@sveltejs/kit';
+import { getDefaultGeminiClient } from '#lib/server/gemini.js';
 import { getCampusSnapshot } from '#lib/server/lyfeeax.js';
+
+const MAX_QUERY_CHARS = 500;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_TEXT_CHARS = 400;
+
+const wibTimeFormatter = new Intl.DateTimeFormat('id-ID', {
+	timeZone: 'Asia/Jakarta',
+	hour: '2-digit',
+	minute: '2-digit',
+	hour12: false
+});
+
+/**
+ * @param {unknown} rawHistory
+ * @returns {Array<{ role: 'user' | 'assistant', text: string }>}
+ */
+function sanitizeHistory(rawHistory) {
+	if (!Array.isArray(rawHistory)) return [];
+	/** @type {Array<{ role: 'user' | 'assistant', text: string }>} */
+	const clean = [];
+	for (const item of rawHistory) {
+		if (!item || typeof item !== 'object') continue;
+		const entry = /** @type {{ role?: unknown, text?: unknown }} */ (item);
+		if ((entry.role !== 'user' && entry.role !== 'assistant') || typeof entry.text !== 'string') {
+			continue;
+		}
+		const text = entry.text.trim().slice(0, MAX_HISTORY_TEXT_CHARS);
+		if (!text) continue;
+		clean.push({ role: entry.role, text });
+	}
+	return clean.slice(-MAX_HISTORY_TURNS);
+}
+
+/**
+ * @param {unknown} value
+ */
+function formatTimeWib(value) {
+	if (!value) return '-';
+	const date = value instanceof Date ? value : new Date(String(value));
+	if (Number.isNaN(date.getTime())) return '-';
+	return wibTimeFormatter.format(date);
+}
+
+/**
+ * @param {string} text
+ */
+function cleanSpokenReply(text) {
+	return text
+		.replace(/\u2014/g, ', ')
+		.replace(/[*`#]/g, '')
+		.replace(/[ \t]*\n+[ \t]*/g, ' ')
+		.trim();
+}
+
+/**
+ * @param {Array<Record<string, any>>} rooms
+ * @param {Array<Record<string, any>>} todayBookings
+ */
+function buildSystemInstruction(rooms, todayBookings) {
+	const roomLines = rooms
+		.map((r) => {
+			const occupants = Array.isArray(r.occupants) ? r.occupants.length : 0;
+			const facilities = Array.isArray(r.fasilitas)
+				? r.fasilitas.join(', ')
+				: r.fasilitas
+					? String(r.fasilitas)
+					: 'standar';
+			const tariff = Number(r.tarif_sewa) > 0 ? `Rp${Number(r.tarif_sewa)}` : 'gratis untuk kuliah';
+			return `${r.kode_ruang} (${r.nama_ruang}, tipe ${r.tipe_ruang}, Lantai ${r.lantai}, kapasitas ${r.kapasitas} kursi, status ${r.status_ruang}, penghuni aktif ${occupants}, ramah difabel ${r.ramah_difabel ? 'ya' : 'tidak'}, sewa ${tariff}, fasilitas: ${facilities})`;
+		})
+		.join('\n');
+
+	const bookingLines = todayBookings
+		.slice(0, 12)
+		.map((b) => {
+			const start = formatTimeWib(b.waktu_mulai);
+			const end = formatTimeWib(b.waktu_selesai);
+			const label = b.nama_matkul || b.catatan || b.jenis || 'kegiatan';
+			return `${b.kode_ruang} (${start}-${end} WIB, ${label}, status ${b.status})`;
+		})
+		.join('\n');
+
+	return [
+		'Kamu adalah Asisten Ruang LyfeeAX untuk Gedung A10 UNESA.',
+		'Jawab dalam Bahasa Indonesia yang alami, ramah, dan percakapan lisan yang jelas didengar.',
+		'Gunakan 1 sampai 3 kalimat pendek berbentuk paragraf biasa tanpa bullet atau daftar bernomor.',
+		'Jangan gunakan simbol markdown seperti *, #, `, atau tanda pisah em-dash.',
+		'Gunakan hanya data realtime Gedung A10 berikut dan riwayat percakapan untuk menjawab:',
+		'',
+		'Daftar Ruang Gedung A10:',
+		roomLines || 'Belum ada data ruang.',
+		'',
+		'Jadwal dan Peminjaman Terdekat:',
+		bookingLines || 'Belum ada jadwal aktif terdekat.'
+	].join('\n');
+}
 
 export async function POST({ request, locals }) {
 	try {
-		const body = await request.json();
-		const query = String(body?.query ?? '').trim();
+		/** @type {Record<string, any> | null} */
+		let body = null;
+		try {
+			body = await request.json();
+		} catch {
+			return json({ ok: false, reply: 'Format permintaan tidak valid.' }, { status: 400 });
+		}
+
+		const query = typeof body?.query === 'string' ? body.query.trim().slice(0, MAX_QUERY_CHARS) : '';
 		if (!query) {
 			return json({ ok: false, reply: 'Tuliskan pertanyaan ruang yang ingin dicari.' }, { status: 400 });
 		}
+
+		const history = sanitizeHistory(body?.history);
 
 		const snapshot = await getCampusSnapshot(
 			locals.user?.id_pengguna ?? null,
@@ -16,7 +122,7 @@ export async function POST({ request, locals }) {
 		const rooms = snapshot.rooms;
 		const q = query.toLowerCase();
 
-		const floorMatch = q.match(/lantai\s*([1-4])/);
+		const floorMatch = q.match(/(?:lantai|lt\.?)\s*([1-4])/);
 		const targetFloor = floorMatch ? Number(floorMatch[1]) : null;
 		const wantA11y = q.includes('kursi roda') || q.includes('difabel') || q.includes('akses') || q.includes('inklusi');
 		const wantAudit = q.includes('auditorium') || q.includes('seminar') || q.includes('acara') || q.includes('sewa');
@@ -31,53 +137,35 @@ export async function POST({ request, locals }) {
 		if (wantLab) matches = matches.filter((r) => r.tipe_ruang === 'lab');
 		if (minCap > 0) matches = matches.filter((r) => r.kapasitas >= minCap);
 
-		const geminiKey = /** @type {string | undefined} */ (
-			(/** @type {any} */ (globalThis).process)?.env?.GEMINI_API_KEY
-		);
-		if (geminiKey) {
-			const contextLines = rooms
-				.map(
-					(r) =>
-						`${r.kode_ruang} (${r.nama_ruang}, Lantai ${r.lantai}, kapasitas ${r.kapasitas}, status: ${r.status_ruang}, difabel: ${r.ramah_difabel ? 'ya' : 'tidak'}, sewa: Rp${r.tarif_sewa})`
-				)
-				.join('\n');
+		const suggestions = matches.slice(0, 3).map((r) => ({
+			id_ruang: r.id_ruang,
+			kode_ruang: r.kode_ruang,
+			nama_ruang: r.nama_ruang,
+			lantai: r.lantai,
+			kapasitas: r.kapasitas,
+			tipe_ruang: r.tipe_ruang
+		}));
 
-			const res = await fetch(
-				`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-				{
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({
-						contents: [
-							{
-								parts: [
-									{
-										text: `Kamu adalah Asisten Ruang LyfeeAX Gedung A10 UNESA. Jawab singkat (maksimal 3 kalimat Bahasa Indonesia, tanpa karakter em dash) berdasarkan data realtime berikut:\n${contextLines}\n\nPertanyaan: ${query}`
-									}
-								]
-							}
-						]
-					})
-				}
-			);
-			if (res.ok) {
-				const data = await res.json();
-				const aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text?.replace(/\u2014/g, ', ');
-				if (aiText) {
-					return json({
-						ok: true,
-						source: 'gemini',
-						reply: aiText.trim(),
-						suggestions: matches.slice(0, 3).map((r) => ({
-							id_ruang: r.id_ruang,
-							kode_ruang: r.kode_ruang,
-							nama_ruang: r.nama_ruang,
-							lantai: r.lantai,
-							kapasitas: r.kapasitas,
-							tipe_ruang: r.tipe_ruang
-						}))
-					});
-				}
+		const systemInstruction = buildSystemInstruction(rooms, snapshot.todayBookings ?? []);
+		const aiResult = await getDefaultGeminiClient().generateReply({
+			systemInstruction,
+			query,
+			history
+		});
+
+		if (aiResult.ok && aiResult.text) {
+			const cleanReply = cleanSpokenReply(aiResult.text);
+			if (cleanReply) {
+				return json({
+					ok: true,
+					source: 'gemini',
+					reply: cleanReply,
+					suggestions,
+					meta: {
+						model: aiResult.model,
+						keySlot: aiResult.keySlot
+					}
+				});
 			}
 		}
 
@@ -97,14 +185,7 @@ export async function POST({ request, locals }) {
 			ok: true,
 			source: 'database',
 			reply,
-			suggestions: matches.slice(0, 3).map((r) => ({
-				id_ruang: r.id_ruang,
-				kode_ruang: r.kode_ruang,
-				nama_ruang: r.nama_ruang,
-				lantai: r.lantai,
-				kapasitas: r.kapasitas,
-				tipe_ruang: r.tipe_ruang
-			}))
+			suggestions
 		});
 	} catch (err) {
 		console.error('Asisten ruang gagal memproses:', err);
