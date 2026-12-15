@@ -163,8 +163,8 @@
 	let targetCamAzimuth = 0.22;
 	let camPolar = 0.88;
 	let targetCamPolar = 0.88;
-	let camRadius = 12.5;
-	let targetCamRadius = 12.5;
+	let camRadius = 14.5;
+	let targetCamRadius = 14.5;
 	let camLookX = PLAYER_START.x;
 	let camLookY = 1.1;
 	let camLookZ = PLAYER_START.z;
@@ -351,7 +351,7 @@
 		renderer.setSize(viewWidth, viewHeight, false);
 
 		scene = new three.Scene();
-		camera = new three.PerspectiveCamera(FOV, viewWidth / viewHeight, 0.1, 220);
+		camera = new three.PerspectiveCamera(FOV, viewWidth / viewHeight, 0.1, 340);
 
 		hemisphere = new three.HemisphereLight(0xdbeafe, 0x3b4d6e, 1.1);
 		keyLight = new three.DirectionalLight(0xfffdf6, 1.85);
@@ -554,7 +554,7 @@
 
 		if (theme === 'dark') {
 			scene.background = new three.Color(0x0b101b);
-			scene.fog = new three.FogExp2(0x0b101b, 0.011);
+			scene.fog = new three.FogExp2(0x0b101b, 0.0068);
 			hemisphere.color.setHex(0x6d9cf8);
 			hemisphere.groundColor.setHex(0x0b101b);
 			hemisphere.intensity = 1.0;
@@ -564,7 +564,7 @@
 			fillLight.intensity = 0.72;
 		} else {
 			scene.background = new three.Color(0xdfe9f5);
-			scene.fog = new three.FogExp2(0xdfe9f5, 0.0085);
+			scene.fog = new three.FogExp2(0xdfe9f5, 0.005);
 			hemisphere.color.setHex(0xeaf4ff);
 			hemisphere.groundColor.setHex(0x8899b3);
 			hemisphere.intensity = 1.15;
@@ -1014,12 +1014,12 @@
 
 	function handleWheel(event: WheelEvent): void {
 		event.preventDefault();
-		targetCamRadius = clamp(targetCamRadius * (1 + event.deltaY * 0.001), 7.0, 34.0);
+		targetCamRadius = clamp(targetCamRadius * (1 + event.deltaY * 0.001), 7.5, 56.0);
 	}
 
 	function toggleCameraMode(): void {
 		cameraMode = cameraMode === 'follow' ? 'orbit' : 'follow';
-		targetCamRadius = cameraMode === 'follow' ? 12.5 : 23.0;
+		targetCamRadius = cameraMode === 'follow' ? 14.5 : 36.0;
 		targetCamPolar = cameraMode === 'follow' ? 0.88 : 0.96;
 		playSfx('click');
 	}
@@ -1042,7 +1042,7 @@
 		playerZ = simZ;
 		playerYaw = simYaw;
 		cameraMode = 'follow';
-		targetCamRadius = 12.5;
+		targetCamRadius = 14.5;
 		targetCamAzimuth = 0.22;
 		showToast('Avatar kembali ke Pintu Utama Gedung A10.');
 		playSfx('click');

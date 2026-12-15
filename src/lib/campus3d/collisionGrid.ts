@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Vec2 } from './types';
-import { CAMPUS_ZONES, COLLECTIBLE_TOKENS, PLAYER_START, WORLD_HALF_EXTENT } from './worldData';
+import { CAMPUS_ZONES, COLLECTIBLE_TOKENS, MAP_SCALE, PLAYER_START, WORLD_HALF_EXTENT } from './worldData';
 
 type ThreeModule = typeof import('three');
 
@@ -62,10 +62,26 @@ export function createFallbackCollisionGrid(resolution = 64): CollisionGrid {
 			const x = minX + ((gx + 0.5) / resolution) * spanX;
 			const z = minZ + ((gz + 0.5) / resolution) * spanZ;
 
-			const inWestWing = x >= -9.8 && x <= -2.8 && z >= -10.0 && z <= 9.5;
-			const inEastWing = x >= 2.8 && x <= 9.8 && z >= -10.0 && z <= 9.5;
-			const inFrontBridge = x >= -9.8 && x <= 9.8 && z >= 5.5 && z <= 9.5;
-			const inFrontCanopy = x >= -2.4 && x <= 2.8 && z >= 9.5 && z <= 10.2;
+			const inWestWing =
+				x >= -9.8 * MAP_SCALE &&
+				x <= -2.8 * MAP_SCALE &&
+				z >= -10.0 * MAP_SCALE &&
+				z <= 9.5 * MAP_SCALE;
+			const inEastWing =
+				x >= 2.8 * MAP_SCALE &&
+				x <= 9.8 * MAP_SCALE &&
+				z >= -10.0 * MAP_SCALE &&
+				z <= 9.5 * MAP_SCALE;
+			const inFrontBridge =
+				x >= -9.8 * MAP_SCALE &&
+				x <= 9.8 * MAP_SCALE &&
+				z >= 5.5 * MAP_SCALE &&
+				z <= 9.5 * MAP_SCALE;
+			const inFrontCanopy =
+				x >= -2.4 * MAP_SCALE &&
+				x <= 2.8 * MAP_SCALE &&
+				z >= 9.5 * MAP_SCALE &&
+				z <= 10.2 * MAP_SCALE;
 
 			if (inWestWing || inEastWing || inFrontBridge || inFrontCanopy) {
 				cells[gz * resolution + gx] = 1;
@@ -120,7 +136,7 @@ export function buildCollisionGridFromObject(
 
 	const cells = new Uint8Array(resolution * resolution);
 	for (let i = 0; i < cells.length; i += 1) {
-		if (maxY[i] > 1.35) {
+		if (maxY[i] > 1.8) {
 			cells[i] = 1;
 		}
 	}

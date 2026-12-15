@@ -20,6 +20,7 @@
 		type A10RoomSpec,
 		type FloorKey
 	} from '#lib/studio/data/a10FloorPlans.ts';
+	import { buildRoomInterior } from '#lib/campus3d/roomFurnitureBuilder.ts';
 	import { renderAvatarCanvas } from '#lib/studio/components/avatar/exporters.ts';
 	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import type { AvatarConfig } from '#lib/studio/types.ts';
@@ -389,7 +390,7 @@
 		scene.add(walkPlane);
 
 		// Player walkable chibi sprite + soft contact shadow
-		const shadowGeo = new three.CircleGeometry(0.42, 20);
+		const shadowGeo = new three.CircleGeometry(0.34, 20);
 		shadowGeo.rotateX(-Math.PI / 2);
 		playerShadow = new three.Mesh(
 			shadowGeo,
@@ -406,8 +407,8 @@
 			depthWrite: false
 		});
 		playerSprite = new three.Sprite(spriteMat);
-		playerSprite.scale.set(1.5, 2.25, 1);
-		playerSprite.position.set(avatarPos.x, 1.32, avatarPos.z);
+		playerSprite.scale.set(1.18, 1.77, 1);
+		playerSprite.position.set(avatarPos.x, 1.08, avatarPos.z);
 		playerSprite.renderOrder = 10;
 		scene.add(playerShadow, playerSprite);
 
@@ -721,135 +722,7 @@
 			}
 		}
 
-		populateRoomFurniture(parent, spec, pal);
-	}
-
-	function populateRoomFurniture(
-		parent: THREE.Group,
-		spec: A10RoomSpec,
-		pal: ReturnType<typeof paletteForTheme>
-	): void {
-		if (!three) return;
-		const { x, z, w, d } = spec.bounds;
-		const woodMat = new three.MeshStandardMaterial({ color: pal.wood, roughness: 0.7 });
-		const deskMat = new three.MeshStandardMaterial({ color: pal.deskTop, roughness: 0.5 });
-		const screenMat = new three.MeshStandardMaterial({
-			color: 0x0f172a,
-			emissive: pal.screenGlow,
-			emissiveIntensity: 0.42
-		});
-		const seatMat = new three.MeshStandardMaterial({ color: pal.fabric, roughness: 0.75 });
-
-		if (spec.furniture === 'auditorium') {
-			const stageMat = new three.MeshStandardMaterial({ color: 0x8b4528, roughness: 0.65 });
-			const stage = new three.Mesh(new three.BoxGeometry(3.4, 0.45, 5.4), stageMat);
-			stage.position.set(x + w / 2 - 2.2, 0.46, z);
-			stage.castShadow = true;
-			parent.add(stage);
-
-			const screen = new three.Mesh(new three.BoxGeometry(0.14, 1.35, 4.2), screenMat);
-			screen.position.set(x + w / 2 - 0.45, 1.3, z);
-			parent.add(screen);
-
-			for (let col = 0; col < 5; col++) {
-				for (let row = 0; row < 2; row++) {
-					const bench = new three.Mesh(new three.BoxGeometry(0.7, 0.42, 2.2), seatMat);
-					bench.position.set(x - w / 2 + 2.4 + col * 2.1, 0.46, z - 1.3 + row * 2.6);
-					bench.castShadow = true;
-					parent.add(bench);
-				}
-			}
-			return;
-		}
-
-		if (spec.furniture === 'smart-class' || spec.furniture === 'classroom') {
-			const board = new three.Mesh(
-				new three.BoxGeometry(Math.min(2.2, w * 0.55), 0.7, 0.1),
-				spec.furniture === 'smart-class' ? screenMat : deskMat
-			);
-			const boardZ = spec.door.side === 's' ? z - d / 2 + 0.25 : z + d / 2 - 0.25;
-			board.position.set(x, 1.0, boardZ);
-			parent.add(board);
-
-			const cols = w >= 4.4 ? 3 : 2;
-			const rows = 2;
-			for (let cx = 0; cx < cols; cx++) {
-				for (let rz = 0; rz < rows; rz++) {
-					const dx = x - ((cols - 1) * 1.1) / 2 + cx * 1.1;
-					const dz = z - 0.6 + rz * 1.3;
-					const desk = new three.Mesh(new three.BoxGeometry(0.76, 0.36, 0.48), woodMat);
-					desk.position.set(dx, 0.42, dz);
-					desk.castShadow = true;
-					parent.add(desk);
-				}
-			}
-			return;
-		}
-
-		if (
-			spec.furniture === 'lab-pc' ||
-			spec.furniture === 'lab-multimedia' ||
-			spec.furniture === 'lab-network' ||
-			spec.furniture === 'lab-research'
-		) {
-			const benchCount = w >= 8.5 ? 3 : 2;
-			for (let i = 0; i < benchCount; i++) {
-				const bx = x - ((benchCount - 1) * 2.6) / 2 + i * 2.6;
-				const table = new three.Mesh(new three.BoxGeometry(1.5, 0.42, 2.6), deskMat);
-				table.position.set(bx, 0.45, z);
-				table.castShadow = true;
-				parent.add(table);
-
-				for (let m = -1; m <= 1; m += 2) {
-					const mon = new three.Mesh(new three.BoxGeometry(0.12, 0.34, 0.48), screenMat);
-					mon.position.set(bx, 0.84, z + m * 0.65);
-					parent.add(mon);
-				}
-			}
-
-			if (spec.furniture === 'lab-network') {
-				const rack = new three.Mesh(
-					new three.BoxGeometry(0.75, 1.4, 0.75),
-					new three.MeshStandardMaterial({ color: 0x1e293b })
-				);
-				rack.position.set(x + w / 2 - 0.9, 0.94, z + d / 2 - 0.9);
-				parent.add(rack);
-			}
-			return;
-		}
-
-		if (spec.furniture === 'musholla') {
-			const rugMat = new three.MeshStandardMaterial({ color: 0x15803d, roughness: 0.95 });
-			for (let r = 0; r < 3; r++) {
-				const rug = new three.Mesh(new three.BoxGeometry(2.6, 0.04, 0.8), rugMat);
-				rug.position.set(x, 0.28, z - 1.3 + r * 1.2);
-				parent.add(rug);
-			}
-			return;
-		}
-
-		if (spec.furniture === 'dosen') {
-			const count = Math.max(2, Math.min(5, Math.floor(w / 4.2)));
-			for (let i = 0; i < count; i++) {
-				const dx = x - ((count - 1) * 3.4) / 2 + i * 3.4;
-				const desk = new three.Mesh(new three.BoxGeometry(1.6, 0.45, 0.95), woodMat);
-				desk.position.set(dx, 0.48, z);
-				desk.castShadow = true;
-				const pc = new three.Mesh(new three.BoxGeometry(0.55, 0.32, 0.08), screenMat);
-				pc.position.set(dx, 0.85, z);
-				parent.add(desk, pc);
-			}
-			return;
-		}
-
-		// Sekre / Coworking / Gudang / Utility compact table or rack
-		const propMesh = new three.Mesh(
-			new three.BoxGeometry(Math.min(1.8, w * 0.5), 0.46, Math.min(1.6, d * 0.45)),
-			spec.furniture === 'mechanical' || spec.furniture === 'gudang' ? screenMat : woodMat
-		);
-		propMesh.position.set(x, 0.48, z);
-		propMesh.castShadow = true;
-		parent.add(propMesh);
+		buildRoomInterior(three, parent, spec, pal, roomsByCode.get(spec.kode_ruang)?.fasilitas);
 	}
 
 	function updateRoomHighlights(): void {
@@ -1049,7 +922,7 @@
 	}
 
 	function stepWalkDirection(dx: number, dz: number, dt: number): void {
-		const speed = 6.2;
+		const speed = 3.5;
 		// Project camera forward/right vectors onto XZ plane so WASD feels natural from any orbit angle.
 		const sinA = Math.sin(currentAzimuth);
 		const cosA = Math.cos(currentAzimuth);
@@ -1098,7 +971,7 @@
 				avatarPos = { ...currentTarget };
 				avatarWaypoints.shift();
 			} else {
-				const step = Math.min(dist, 6.8 * dt);
+				const step = Math.min(dist, 3.9 * dt);
 				const nx = avatarPos.x + (dx / dist) * step;
 				const nz = avatarPos.z + (dz / dist) * step;
 				if (canMoveBetween(activeFloor, avatarPos.x, avatarPos.z, nx, nz)) {
@@ -1126,7 +999,7 @@
 				walkBobPhase += dt * 2.4;
 				bobY = Math.sin(walkBobPhase) * 0.03;
 			}
-			playerSprite.position.set(avatarPos.x, 1.32 + bobY, avatarPos.z);
+			playerSprite.position.set(avatarPos.x, 1.08 + bobY, avatarPos.z);
 			playerShadow.position.set(avatarPos.x, 0.27, avatarPos.z);
 		}
 
@@ -1205,7 +1078,7 @@
 
 		const nextBubbles: ProjectedBubblePin[] = [];
 		// Player avatar overhead pill (placed clearly above sprite head)
-		projVec.set(avatarPos.x, 3.0, avatarPos.z);
+		projVec.set(avatarPos.x, 2.55, avatarPos.z);
 		projVec.project(camera);
 		const pVis = projVec.z > -1 && projVec.z < 1;
 		nextBubbles.push({
@@ -1534,7 +1407,7 @@
 					onpointerdown={() => (touchPadDir.dz = -1)}
 					onpointerup={() => (touchPadDir.dz = 0)}
 					onpointerleave={() => (touchPadDir.dz = 0)}
-					onclick={() => stepWalkDirection(0, -1, 0.2)}
+					onclick={() => stepWalkDirection(0, -1, 0.15)}
 				>
 					Maju
 				</button>
@@ -1546,7 +1419,7 @@
 						onpointerdown={() => (touchPadDir.dx = -1)}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
-						onclick={() => stepWalkDirection(-1, 0, 0.2)}
+						onclick={() => stepWalkDirection(-1, 0, 0.15)}
 					>
 						Kiri
 					</button>
@@ -1557,7 +1430,7 @@
 						onpointerdown={() => (touchPadDir.dz = 1)}
 						onpointerup={() => (touchPadDir.dz = 0)}
 						onpointerleave={() => (touchPadDir.dz = 0)}
-						onclick={() => stepWalkDirection(0, 1, 0.2)}
+						onclick={() => stepWalkDirection(0, 1, 0.15)}
 					>
 						Mundur
 					</button>
@@ -1568,7 +1441,7 @@
 						onpointerdown={() => (touchPadDir.dx = 1)}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
-						onclick={() => stepWalkDirection(1, 0, 0.2)}
+						onclick={() => stepWalkDirection(1, 0, 0.15)}
 					>
 						Kanan
 					</button>

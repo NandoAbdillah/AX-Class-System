@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { pickDirectionalView, type AvatarTextureSet } from './avatarSpriteBuilder';
 import type { CampusZone, CollectibleToken } from './types';
+import { MAP_SCALE } from './worldData';
 
 type ThreeModule = typeof import('three');
 
@@ -106,34 +107,46 @@ export function createCampusEnvironment(three: ThreeModule): CampusEnvironmentHa
 		roughness: 0.3
 	});
 
-	const groundMesh = new three.Mesh(new three.PlaneGeometry(72, 72), groundMat);
+	const groundMesh = new three.Mesh(new three.PlaneGeometry(72 * MAP_SCALE, 72 * MAP_SCALE), groundMat);
 	groundMesh.rotation.x = -Math.PI / 2;
 	groundMesh.position.y = -0.04;
 	group.add(groundMesh);
 
-	const plazaMesh = new three.Mesh(new three.BoxGeometry(38, 0.14, 38), plazaMat);
+	const plazaMesh = new three.Mesh(new three.BoxGeometry(38 * MAP_SCALE, 0.14, 38 * MAP_SCALE), plazaMat);
 	plazaMesh.position.y = -0.07;
 	group.add(plazaMesh);
 
-	const borderTrim = new three.Mesh(new three.BoxGeometry(38.5, 0.1, 38.5), trimMat);
+	const borderTrim = new three.Mesh(
+		new three.BoxGeometry(38.5 * MAP_SCALE, 0.1, 38.5 * MAP_SCALE),
+		trimMat
+	);
 	borderTrim.position.y = -0.09;
 	group.add(borderTrim);
 
 	// Inner courtyard paving pad inside U-shaped A10
-	const courtyardPad = new three.Mesh(new three.BoxGeometry(6.2, 0.03, 14.5), walkwayMat);
-	courtyardPad.position.set(0.1, 0.005, -2.5);
+	const courtyardPad = new three.Mesh(
+		new three.BoxGeometry(6.2 * MAP_SCALE, 0.03, 14.5 * MAP_SCALE),
+		walkwayMat
+	);
+	courtyardPad.position.set(0.1 * MAP_SCALE, 0.005, -2.5 * MAP_SCALE);
 	group.add(courtyardPad);
 
 	// Front ceremonial walkway leading up to Pintu Utama A10
-	const frontPath = new three.Mesh(new three.BoxGeometry(5.2, 0.03, 8.2), walkwayMat);
-	frontPath.position.set(0.4, 0.004, 14.0);
+	const frontPath = new three.Mesh(
+		new three.BoxGeometry(5.2 * MAP_SCALE, 0.03, 8.2 * MAP_SCALE),
+		walkwayMat
+	);
+	frontPath.position.set(0.4 * MAP_SCALE, 0.004, 14.0 * MAP_SCALE);
 	group.add(frontPath);
 
-	const entryAccent = new three.Mesh(new three.BoxGeometry(2.6, 0.034, 7.6), redCarpetMat);
-	entryAccent.position.set(0.4, 0.008, 13.8);
+	const entryAccent = new three.Mesh(
+		new three.BoxGeometry(2.6 * MAP_SCALE, 0.034, 7.6 * MAP_SCALE),
+		redCarpetMat
+	);
+	entryAccent.position.set(0.4 * MAP_SCALE, 0.008, 13.8 * MAP_SCALE);
 	group.add(entryAccent);
 
-	const gridHelper = new three.GridHelper(38, 38, 0x9e9689, 0x9e9689);
+	const gridHelper = new three.GridHelper(38 * MAP_SCALE, 56, 0x9e9689, 0x9e9689);
 	gridHelper.position.y = 0.012;
 	const gridMaterials = Array.isArray(gridHelper.material)
 		? gridHelper.material
@@ -146,18 +159,18 @@ export function createCampusEnvironment(three: ThreeModule): CampusEnvironmentHa
 
 	// Stylized low-poly trees around outer perimeter (outside walkable main paths)
 	const treeCoords: readonly [number, number, number][] = [
-		[-16.4, -16.4, 1.05],
-		[-16.4, -8.5, 0.92],
-		[-16.4, 8.5, 0.98],
-		[-16.4, 16.4, 1.08],
-		[16.4, -16.4, 1.04],
-		[16.4, -8.5, 0.94],
-		[16.4, 8.5, 0.96],
-		[16.4, 16.4, 1.1],
-		[-8.5, -16.6, 0.95],
-		[8.5, -16.6, 0.95],
-		[-9.5, 16.6, 0.96],
-		[9.5, 16.6, 0.96]
+		[-16.4 * MAP_SCALE, -16.4 * MAP_SCALE, 1.15],
+		[-16.4 * MAP_SCALE, -8.5 * MAP_SCALE, 1.0],
+		[-16.4 * MAP_SCALE, 8.5 * MAP_SCALE, 1.05],
+		[-16.4 * MAP_SCALE, 16.4 * MAP_SCALE, 1.18],
+		[16.4 * MAP_SCALE, -16.4 * MAP_SCALE, 1.14],
+		[16.4 * MAP_SCALE, -8.5 * MAP_SCALE, 1.02],
+		[16.4 * MAP_SCALE, 8.5 * MAP_SCALE, 1.04],
+		[16.4 * MAP_SCALE, 16.4 * MAP_SCALE, 1.2],
+		[-8.5 * MAP_SCALE, -16.6 * MAP_SCALE, 1.05],
+		[8.5 * MAP_SCALE, -16.6 * MAP_SCALE, 1.05],
+		[-9.5 * MAP_SCALE, 16.6 * MAP_SCALE, 1.06],
+		[9.5 * MAP_SCALE, 16.6 * MAP_SCALE, 1.06]
 	];
 
 	const planterGeo = new three.BoxGeometry(1.45, 0.28, 1.45);
@@ -191,12 +204,12 @@ export function createCampusEnvironment(three: ThreeModule): CampusEnvironmentHa
 
 	// Lamp posts framing the front plaza and north entrance
 	const lampCoords: readonly [number, number][] = [
-		[-3.4, 15.2],
-		[4.2, 15.2],
-		[-14.8, 0.0],
-		[14.8, 0.0],
-		[-4.2, -14.8],
-		[4.6, -14.8]
+		[-3.4 * MAP_SCALE, 15.2 * MAP_SCALE],
+		[4.2 * MAP_SCALE, 15.2 * MAP_SCALE],
+		[-14.8 * MAP_SCALE, 0.0],
+		[14.8 * MAP_SCALE, 0.0],
+		[-4.2 * MAP_SCALE, -14.8 * MAP_SCALE],
+		[4.6 * MAP_SCALE, -14.8 * MAP_SCALE]
 	];
 
 	const baseGeo = new three.CylinderGeometry(0.16, 0.22, 0.2, 8);
