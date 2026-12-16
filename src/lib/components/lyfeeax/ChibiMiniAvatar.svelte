@@ -44,7 +44,8 @@
 				width="64"
 				height="96"
 				draggable="false"
-				loading={eager ? 'eager' : undefined}
+				loading={eager ? 'eager' : 'lazy'}
+				fetchpriority={eager ? 'high' : 'low'}
 				decoding={eager ? 'sync' : 'async'}
 				style:left={`${(place.left / STAGE_SIZE.width) * 100}%`}
 				style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}

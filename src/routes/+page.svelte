@@ -1,10 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
-	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
-	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
+	import type { TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
-	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 	import { AVATAR_PRESETS, campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
@@ -12,13 +10,17 @@
 	let { data } = $props();
 
 	type StageTab = FloorKey | '3d';
+	type DioramaExports = { focusOnRoomCode?: (code: string, scroll?: boolean) => void };
 
 	let activeTab = $state<StageTab>('1');
 	let selectedPreviewRoomId = $state<number | null>(null);
 	let previewA11y = $state(false);
 	let avatarModalOpen = $state(false);
 	let avatarInsideRoom = $state<TwinRoom | null>(null);
-	let dioramaRef = $state<ReturnType<typeof FloorDiorama3D> | null>(null);
+	let dioramaRef = $state<(DioramaExports & Record<string, any>) | null>(null);
+	let FloorDioramaComp = $state<Component<any, DioramaExports> | null>(null);
+	let Campus3DComp = $state<Component<any> | null>(null);
+	let AvatarModalComp = $state<Component<any> | null>(null);
 	let heroEl = $state<HTMLElement | null>(null);
 	let canvasLayerEl = $state<HTMLDivElement | null>(null);
 	let stageFocused = $state(false);
@@ -161,7 +163,7 @@
 			if (match) {
 				activeTab = match.tipe_ruang === 'auditorium' ? 'auditorium' : (String(match.lantai) as StageTab);
 				selectedPreviewRoomId = match.id_ruang;
-				dioramaRef?.focusOnRoomCode(match.kode_ruang, false);
+				dioramaRef?.focusOnRoomCode?.(match.kode_ruang, false);
 			}
 		} else if (act.type === 'toggle_a11y') {
 			previewA11y = act.enabled ?? !previewA11y;
@@ -208,6 +210,23 @@
 		window.addEventListener('scroll', handleHeroScroll, { passive: true });
 		window.addEventListener('keydown', handleHeroKeydown);
 		canvasLayerEl?.addEventListener('pointerdown', handleCanvasFocus, { passive: true });
+
+		const loadFloorDiorama = () => {
+			if (!alive || FloorDioramaComp) return;
+			import('#lib/components/lyfeeax/FloorDiorama3D.svelte')
+				.then((mod) => {
+					if (alive) FloorDioramaComp = mod.default;
+				})
+				.catch(() => {});
+		};
+
+		let idleHandle: number | null = null;
+		let idleTimeout: ReturnType<typeof setTimeout> | null = null;
+		if ('requestIdleCallback' in window) {
+			idleHandle = window.requestIdleCallback(loadFloorDiorama, { timeout: 350 });
+		} else {
+			idleTimeout = setTimeout(loadFloorDiorama, 120);
+		}
 
 		(async () => {
 			try {
@@ -264,11 +283,37 @@
 
 		return () => {
 			alive = false;
+			if (idleHandle !== null && 'cancelIdleCallback' in window) {
+				window.cancelIdleCallback(idleHandle);
+			}
+			if (idleTimeout !== null) {
+				clearTimeout(idleTimeout);
+			}
 			window.removeEventListener('scroll', handleHeroScroll);
 			window.removeEventListener('keydown', handleHeroKeydown);
 			canvasLayerEl?.removeEventListener('pointerdown', handleCanvasFocus);
 			revertGsap?.();
 		};
+	});
+
+	$effect(() => {
+		if (activeTab === '3d' && !Campus3DComp) {
+			import('#lib/components/lyfeeax/Campus3DExplorer.svelte')
+				.then((mod) => {
+					Campus3DComp = mod.default;
+				})
+				.catch(() => {});
+		}
+	});
+
+	$effect(() => {
+		if (avatarModalOpen && !AvatarModalComp) {
+			import('#lib/components/lyfeeax/AvatarCustomizerModal.svelte')
+				.then((mod) => {
+					AvatarModalComp = mod.default;
+				})
+				.catch(() => {});
+		}
 	});
 </script>
 
@@ -295,14 +340,16 @@
 			<div class="hero-diorama-glow" aria-hidden="true"></div>
 			<div class="hero-3d-frame">
 				{#if activeTab === '3d'}
-					<Campus3DExplorer
-						{rooms}
-						initialAvatar={effectiveAvatar}
-						isLoggedIn={Boolean(data.user)}
-						onselectroom={openRoomInTwin}
-					/>
-				{:else}
-					<FloorDiorama3D
+					{#if Campus3DComp}
+						<Campus3DComp
+							{rooms}
+							initialAvatar={effectiveAvatar}
+							isLoggedIn={Boolean(data.user)}
+							onselectroom={openRoomInTwin}
+						/>
+					{/if}
+				{:else if FloorDioramaComp}
+					<FloorDioramaComp
 						bind:this={dioramaRef}
 						{rooms}
 						activeFloor={activeTab}
@@ -311,9 +358,9 @@
 						avatarConfig={effectiveAvatar}
 						heroMode={true}
 						compact={false}
-						onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
-						onavatarroomchange={(room) => (avatarInsideRoom = room)}
-						onfloorchange={(next) => (activeTab = next)}
+						onselectroom={(room: TwinRoom) => (selectedPreviewRoomId = room.id_ruang)}
+						onavatarroomchange={(room: TwinRoom | null) => (avatarInsideRoom = room)}
+						onfloorchange={(next: StageTab) => (activeTab = next)}
 					/>
 				{/if}
 			</div>
@@ -574,15 +621,17 @@
 		</div>
 	</section>
 
-	<AvatarCustomizerModal
-		open={avatarModalOpen}
-		initialConfig={effectiveAvatar}
-		isLoggedIn={Boolean(data.user)}
-		onclose={() => (avatarModalOpen = false)}
-		onsaved={(cfg) => {
-			campusUi.setAvatar(cfg, true);
-		}}
-	/>
+	{#if avatarModalOpen && AvatarModalComp}
+		<AvatarModalComp
+			open={avatarModalOpen}
+			initialConfig={effectiveAvatar}
+			isLoggedIn={Boolean(data.user)}
+			onclose={() => (avatarModalOpen = false)}
+			onsaved={(cfg: Parameters<typeof campusUi.setAvatar>[0]) => {
+				campusUi.setAvatar(cfg, true);
+			}}
+		/>
+	{/if}
 
 	<div class="home-below container">
 		<section class="quality-band defer-paint" aria-labelledby="rated-heading">

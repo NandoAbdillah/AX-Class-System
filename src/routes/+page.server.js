@@ -1,11 +1,36 @@
 import { getCampusSnapshot } from '#lib/server/lyfeeax.js';
 
-export async function load({ locals }) {
+const PUBLIC_CACHE_TTL_MS = 20_000;
+
+/** @type {{ expiresAt: number; payload: Awaited<ReturnType<typeof getCampusSnapshot>> } | null} */
+let publicSnapshotCache = null;
+
+export async function load({ locals, setHeaders }) {
+	const isGuest = !locals.user;
+
 	try {
-		const snapshot = await getCampusSnapshot(
-			locals.user?.id_pengguna ?? null,
-			locals.user?.peran ?? null
-		);
+		let snapshot;
+		if (isGuest && publicSnapshotCache && publicSnapshotCache.expiresAt > Date.now()) {
+			snapshot = publicSnapshotCache.payload;
+		} else {
+			snapshot = await getCampusSnapshot(
+				locals.user?.id_pengguna ?? null,
+				locals.user?.peran ?? null
+			);
+			if (isGuest) {
+				publicSnapshotCache = {
+					expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+					payload: snapshot
+				};
+			}
+		}
+
+		if (isGuest) {
+			setHeaders({
+				'cache-control': 'public, max-age=15, stale-while-revalidate=60'
+			});
+		}
+
 		return {
 			...snapshot,
 			dbError: ''

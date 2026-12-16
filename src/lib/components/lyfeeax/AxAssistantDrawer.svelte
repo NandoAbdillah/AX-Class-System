@@ -542,7 +542,7 @@
 	onMount(() => {
 		const warmTimer = setTimeout(() => {
 			if (!destroyed) warmGreetingCache();
-		}, 900);
+		}, 6500);
 
 		blinkInterval = setInterval(() => {
 			if (destroyed || !campusUi.assistantOpen || shouldReduceMotion()) return;
