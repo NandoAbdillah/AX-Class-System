@@ -1,4 +1,3 @@
-import nodemailer from 'nodemailer';
 import { getEnv } from './env.js';
 
 /** @param {string} str */
@@ -10,15 +9,9 @@ function escapeHtml(str) {
 		.replace(/"/g, '&quot;');
 }
 
-/** @param {string} raw */
-function extractEmailAddress(raw) {
-	const match = raw.match(/<([^>]+)>/);
-	return (match ? match[1] : raw).trim();
-}
-
 /**
- * Mengirim email OTP reset password via Brevo HTTP API (aman untuk Railway),
- * Gmail SMTP (nodemailer), atau Resend API, atau log server jika pengirim belum dikonfigurasi.
+ * Mengirim email OTP reset password via Google Apps Script Web App (HTTPS port 443),
+ * atau mencetak ke log server jika pengirim belum dikonfigurasi.
  * @param {{ to: string; nama?: string; kode: string }} params
  */
 export async function kirimEmailOtp({ to, nama = '', kode }) {
@@ -74,88 +67,6 @@ export async function kirimEmailOtp({ to, nama = '', kode }) {
 		}
 
 		return { sent: true, mode: 'gas' };
-	}
-
-	const brevoKey = getEnv('BREVO_API_KEY');
-	const brevoSenderEmail =
-		getEnv('BREVO_SENDER_EMAIL') ||
-		getEnv('SMTP_USER') ||
-		extractEmailAddress(getEnv('MAIL_FROM'));
-	const brevoSenderName = getEnv('BREVO_SENDER_NAME', 'LyfeeAX UNESA');
-
-	if (brevoKey && brevoSenderEmail) {
-		const response = await fetch('https://api.brevo.com/v3/smtp/email', {
-			method: 'POST',
-			headers: {
-				'api-key': brevoKey,
-				'Content-Type': 'application/json',
-				Accept: 'application/json'
-			},
-			body: JSON.stringify({
-				sender: { name: brevoSenderName, email: brevoSenderEmail },
-				to: [{ email: to, name: nama || to }],
-				subject,
-				htmlContent: html,
-				textContent: text
-			})
-		});
-
-		if (!response.ok) {
-			const errText = await response.text().catch(() => '');
-			throw new Error(`Gagal mengirim email OTP via Brevo (${response.status}): ${errText}`);
-		}
-
-		return { sent: true, mode: 'brevo' };
-	}
-
-	const smtpUser = getEnv('SMTP_USER');
-	const smtpPass = getEnv('SMTP_PASS').replace(/\s+/g, '').trim();
-
-	if (smtpUser && smtpPass) {
-		const host = getEnv('SMTP_HOST', 'smtp.gmail.com');
-		const port = Number(getEnv('SMTP_PORT', '465'));
-		const secure = port === 465;
-		const from = getEnv('MAIL_FROM') || `LyfeeAX UNESA <${smtpUser}>`;
-
-		const transporter = nodemailer.createTransport({
-			host,
-			port,
-			secure,
-			auth: {
-				user: smtpUser,
-				pass: smtpPass
-			}
-		});
-
-		await transporter.sendMail({ from, to, subject, text, html });
-		return { sent: true, mode: 'smtp' };
-	}
-
-	const apiKey = getEnv('RESEND_API_KEY');
-	const resendFrom = getEnv('MAIL_FROM', 'LyfeeAX UNESA <onboarding@resend.dev>');
-
-	if (apiKey) {
-		const response = await fetch('https://api.resend.com/emails', {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${apiKey}`,
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				from: resendFrom,
-				to: [to],
-				subject,
-				html,
-				text
-			})
-		});
-
-		if (!response.ok) {
-			const errText = await response.text().catch(() => '');
-			throw new Error(`Gagal mengirim email OTP (${response.status}): ${errText}`);
-		}
-
-		return { sent: true, mode: 'resend' };
 	}
 
 	console.info(`[LyfeeAX OTP] Reset password untuk ${to}: ${kode}`);
