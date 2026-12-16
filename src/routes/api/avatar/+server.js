@@ -7,20 +7,27 @@ export async function POST({ request, locals }) {
 		return json({ error: 'Masuk akun diperlukan untuk menyimpan avatar.' }, { status: 401 });
 	}
 
+	/** @type {Record<string, unknown> | null} */
+	let body = null;
 	try {
-		const body = await request.json();
-		const avatarConfig = body?.avatar_config;
-		if (!avatarConfig || typeof avatarConfig !== 'object') {
-			return json({ error: 'Format konfigurasi avatar tidak valid.' }, { status: 400 });
-		}
+		body = await request.json();
+	} catch {
+		return json({ error: 'Format payload JSON avatar tidak valid.' }, { status: 400 });
+	}
 
-		await simpanAvatarPengguna({
+	try {
+		const sanitized = await simpanAvatarPengguna({
 			id_pengguna: locals.user.id_pengguna,
-			avatar_config: avatarConfig
+			avatar_config: body?.avatar_config
 		});
 
-		return json({ ok: true, avatar_config: avatarConfig });
-	} catch {
-		return json({ error: 'Gagal menyimpan konfigurasi avatar.' }, { status: 400 });
+		return json({ ok: true, avatar_config: sanitized });
+	} catch (err) {
+		const statusCode = /** @type {{ statusCode?: number }} */ (err)?.statusCode;
+		const status = statusCode && statusCode >= 400 && statusCode < 500 ? statusCode : 400;
+		return json(
+			{ error: err instanceof Error ? err.message : 'Gagal menyimpan konfigurasi avatar.' },
+			{ status }
+		);
 	}
 }

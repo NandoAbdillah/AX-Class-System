@@ -135,11 +135,17 @@
 			</button>
 
 			{#if user}
-				<div class="user-chip">
+				<a
+					href="/profil"
+					class="user-chip"
+					class:active={isActive('/profil')}
+					aria-current={isActive('/profil') ? 'page' : undefined}
+					title="Edit profil & password"
+				>
 					<span class="user-name">{user.nama_lengkap}</span>
 					<span class="user-role">{ROLE_LABELS[user.peran] ?? user.peran}</span>
 					<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
-				</div>
+				</a>
 				<form method="POST" action="/login?/logout">
 					<button type="submit" class="btn btn-outline btn-sm nav-pill-cta">Keluar</button>
 				</form>
@@ -192,6 +198,15 @@
 					<span>{user.nama_lengkap} ({ROLE_LABELS[user.peran] ?? user.peran})</span>
 					<span class="code-tag">{user.xp ?? 0} XP</span>
 				</div>
+				<a
+					href="/profil"
+					class="mobile-link"
+					class:active={isActive('/profil')}
+					aria-current={isActive('/profil') ? 'page' : undefined}
+					onclick={closeMenu}
+				>
+					Edit Profil
+				</a>
 				<form method="POST" action="/login?/logout">
 					<button type="submit" class="btn btn-outline mobile-full">Keluar</button>
 				</form>
@@ -408,11 +423,23 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 8px;
+		min-height: 40px;
 		padding: 5px 10px;
 		border-radius: 999px;
 		background-color: var(--bg-sunken);
 		border: 1px solid var(--border-subtle);
+		color: inherit;
+		text-decoration: none;
 		font-size: 0.82rem;
+		transition:
+			border-color 150ms ease,
+			background-color 150ms ease;
+	}
+
+	.user-chip:hover,
+	.user-chip.active {
+		border-color: var(--accent-terracotta);
+		background-color: var(--bg-elevated);
 	}
 
 	.user-name {

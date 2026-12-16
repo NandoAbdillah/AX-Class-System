@@ -1,5 +1,6 @@
 import { sql } from './db.js';
 import { ALL_ROLES, canBookClass, isManagerRole } from '#lib/roles.js';
+import { createHttpError, isRoomBookableForClass, parsePositiveInt } from './validators.js';
 
 export async function getDaftarRuang() {
 	return await sql`
@@ -55,14 +56,8 @@ export async function getDaftarPeminjaman() {
 }
 
 const VALID_JENIS = new Set(['tambahan', 'reguler', 'pindah', 'blokir']);
+const VALID_STATUS_UPDATE = new Set(['disetujui', 'selesai', 'ditolak', 'dibatalkan']);
 const PAST_GRACE_MS = 5 * 60 * 1000;
-
-/**
- * @param {string} message
- */
-function validationError(message) {
-	return Object.assign(new Error(message), { statusCode: 400 });
-}
 
 /**
  * @param {{
@@ -78,52 +73,91 @@ function validationError(message) {
  * }} data
  */
 export async function buatPeminjaman(data) {
+	const idRuang = parsePositiveInt(data.id_ruang);
+	if (!idRuang) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
+
+	let idKelas = null;
+	if (data.id_kelas !== null && data.id_kelas !== undefined && data.id_kelas !== /** @type {any} */ ('')) {
+		idKelas = parsePositiveInt(data.id_kelas);
+		if (!idKelas) {
+			throw createHttpError(400, 'ID mata kuliah tidak valid.');
+		}
+	}
+
 	if (!VALID_JENIS.has(data.jenis)) {
-		throw validationError('Kategori jadwal tidak valid.');
+		throw createHttpError(400, 'Kategori jadwal tidak valid.');
 	}
 	if (data.jenis === 'blokir') {
 		if (!isManagerRole(data.peran)) {
-			throw validationError('Hanya pengelola yang dapat memblokir pemeliharaan fasilitas.');
+			throw createHttpError(400, 'Hanya pengelola yang dapat memblokir pemeliharaan fasilitas.');
 		}
 	} else if (!canBookClass(data.peran)) {
-		throw validationError(
+		throw createHttpError(
+			400,
 			'Hanya PJ Kelas yang dapat melakukan booking kelas kuliah. Mahasiswa reguler dapat menggunakan fitur Sewa Ruang.'
 		);
+	}
+
+	const cleanCatatan = String(data.catatan ?? '').trim().slice(0, 500);
+	if (!cleanCatatan) {
+		throw createHttpError(400, 'Keperluan peminjaman wajib diisi.');
 	}
 
 	const startMs = Date.parse(data.waktu_mulai);
 	const endMs = Date.parse(data.waktu_selesai);
 	if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-		throw validationError('Rentang waktu peminjaman tidak valid.');
+		throw createHttpError(400, 'Rentang waktu peminjaman tidak valid.');
 	}
 	if (startMs < Date.now() - PAST_GRACE_MS) {
-		throw validationError('Tanggal dan jam mulai peminjaman sudah terlewat.');
+		throw createHttpError(400, 'Tanggal dan jam mulai peminjaman sudah terlewat.');
 	}
 
 	const [room] = await sql`
 		SELECT id_ruang, kode_ruang, lantai, kapasitas, tipe_ruang
 		FROM ruang
-		WHERE id_ruang = ${data.id_ruang} AND aktif = TRUE
+		WHERE id_ruang = ${idRuang} AND aktif = TRUE
 		LIMIT 1
 	`;
 	if (!room) {
-		throw validationError('Ruang tidak ditemukan atau sedang tidak aktif.');
+		throw createHttpError(400, 'Ruang tidak ditemukan atau sedang tidak aktif.');
 	}
 	if (Number(room.lantai) === 2 || room.tipe_ruang === 'dosen') {
-		throw validationError('Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat dibooking.');
+		throw createHttpError(400, 'Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat dibooking.');
 	}
-	if (room.tipe_ruang === 'fasilitas' && data.jenis !== 'blokir') {
-		throw validationError(`Ruang ${room.kode_ruang} merupakan area fasilitas dan tidak dapat dibooking untuk kelas.`);
+	if (!isRoomBookableForClass(room) && data.jenis !== 'blokir') {
+		throw createHttpError(
+			400,
+			`Ruang ${room.kode_ruang} merupakan area fasilitas dan tidak dapat dibooking untuk kelas.`
+		);
 	}
-	if (data.jumlah_mahasiswa !== null) {
-		if (!Number.isFinite(data.jumlah_mahasiswa) || data.jumlah_mahasiswa < 1) {
-			throw validationError('Estimasi peserta minimal 1 orang.');
+
+	if (idKelas !== null) {
+		const [kelas] = await sql`
+			SELECT id_kelas
+			FROM kelas_matkul
+			WHERE id_kelas = ${idKelas} AND aktif = TRUE
+			LIMIT 1
+		`;
+		if (!kelas) {
+			throw createHttpError(400, 'Mata kuliah yang dipilih tidak ditemukan.');
 		}
-		if (data.jumlah_mahasiswa > Number(room.kapasitas)) {
-			throw validationError(
-				`Estimasi peserta (${data.jumlah_mahasiswa}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
+	}
+
+	let jumlahMahasiswa = null;
+	if (data.jumlah_mahasiswa !== null && data.jumlah_mahasiswa !== undefined) {
+		const parsedCount = parsePositiveInt(data.jumlah_mahasiswa);
+		if (!parsedCount) {
+			throw createHttpError(400, 'Estimasi peserta minimal 1 orang.');
+		}
+		if (parsedCount > Number(room.kapasitas)) {
+			throw createHttpError(
+				400,
+				`Estimasi peserta (${parsedCount}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
 			);
 		}
+		jumlahMahasiswa = parsedCount;
 	}
 
 	const [row] = await sql`
@@ -138,14 +172,14 @@ export async function buatPeminjaman(data) {
 			catatan
 		)
 		VALUES (
-			${data.id_ruang},
-			${data.id_kelas},
+			${idRuang},
+			${idKelas},
 			${data.id_pemohon},
 			${data.jenis},
 			'menunggu_dosen',
 			tstzrange(${data.waktu_mulai}::timestamptz, ${data.waktu_selesai}::timestamptz, '[)'),
-			${data.jumlah_mahasiswa},
-			${data.catatan}
+			${jumlahMahasiswa},
+			${cleanCatatan}
 		)
 		RETURNING id_peminjaman
 	`;
@@ -158,27 +192,37 @@ export async function buatPeminjaman(data) {
  * @param {string} status
  */
 export async function ubahStatusPeminjaman(id_peminjaman, status) {
+	const id = parsePositiveInt(id_peminjaman);
+	if (!id || !VALID_STATUS_UPDATE.has(status)) {
+		throw createHttpError(400, 'Data status peminjaman tidak valid.');
+	}
+
 	const [row] = await sql`
 		UPDATE peminjaman
 		SET status = ${status}
-		WHERE id_peminjaman = ${id_peminjaman}
+		WHERE id_peminjaman = ${id}
 		RETURNING id_peminjaman, status
 	`;
 
-	return row;
+	return row ?? null;
 }
 
 /**
  * @param {number} id_peminjaman
  */
 export async function hapusPeminjaman(id_peminjaman) {
+	const id = parsePositiveInt(id_peminjaman);
+	if (!id) {
+		throw createHttpError(400, 'ID peminjaman tidak valid.');
+	}
+
 	const [row] = await sql`
 		DELETE FROM peminjaman
-		WHERE id_peminjaman = ${id_peminjaman}
+		WHERE id_peminjaman = ${id}
 		RETURNING id_peminjaman
 	`;
 
-	return row;
+	return row ?? null;
 }
 
 /**
@@ -223,20 +267,21 @@ export async function getDaftarMahasiswaDanPj() {
  * @param {{ id_pengguna: number, peran_baru: 'mahasiswa' | 'pj' }} input
  */
 export async function ubahPeranMahasiswaKePj({ id_pengguna, peran_baru }) {
-	if (peran_baru !== 'mahasiswa' && peran_baru !== 'pj') {
-		throw validationError('Peran tujuan hanya dapat diubah antara Mahasiswa atau PJ Kelas.');
+	const id = parsePositiveInt(id_pengguna);
+	if (!id || (peran_baru !== 'mahasiswa' && peran_baru !== 'pj')) {
+		throw createHttpError(400, 'Peran tujuan hanya dapat diubah antara Mahasiswa atau PJ Kelas.');
 	}
 
 	const [row] = await sql`
 		UPDATE pengguna
 		SET peran = ${peran_baru}
-		WHERE id_pengguna = ${id_pengguna}
+		WHERE id_pengguna = ${id}
 		  AND peran IN ('mahasiswa', 'pj')
 		RETURNING id_pengguna, email, nama_lengkap, peran
 	`;
 
 	if (!row) {
-		throw validationError('Akun mahasiswa tidak ditemukan atau bukan termasuk peran mahasiswa/PJ.');
+		throw createHttpError(400, 'Akun mahasiswa tidak ditemukan atau bukan termasuk peran mahasiswa/PJ.');
 	}
 
 	return row;
@@ -265,21 +310,22 @@ export async function getSemuaPengguna() {
  * @param {{ id_pengguna: number, peran_baru: string, actor_id: number }} input
  */
 export async function ubahPeranPenggunaSuperadmin({ id_pengguna, peran_baru, actor_id }) {
-	if (!ALL_ROLES.includes(peran_baru)) {
-		throw validationError('Peran tujuan tidak valid.');
+	const id = parsePositiveInt(id_pengguna);
+	if (!id || !ALL_ROLES.includes(peran_baru)) {
+		throw createHttpError(400, 'Peran tujuan tidak valid.');
 	}
-	if (id_pengguna === actor_id && peran_baru !== 'superadmin') {
-		throw validationError('Superadmin tidak dapat menurunkan perannya sendiri.');
+	if (id === actor_id && peran_baru !== 'superadmin') {
+		throw createHttpError(400, 'Superadmin tidak dapat menurunkan perannya sendiri.');
 	}
 
 	const [row] = await sql`
 		UPDATE pengguna
 		SET peran = ${peran_baru}
-		WHERE id_pengguna = ${id_pengguna}
+		WHERE id_pengguna = ${id}
 		RETURNING id_pengguna, email, nama_lengkap, peran
 	`;
 	if (!row) {
-		throw validationError('Akun pengguna tidak ditemukan.');
+		throw createHttpError(400, 'Akun pengguna tidak ditemukan.');
 	}
 	return row;
 }
@@ -289,7 +335,7 @@ export async function ubahPeranPenggunaSuperadmin({ id_pengguna, peran_baru, act
  */
 export async function ubahStatusBanPengguna({ id_pengguna, is_banned, alasan_banned = '', actor_id }) {
 	if (id_pengguna === actor_id) {
-		throw validationError('Anda tidak dapat memblokir akun Anda sendiri.');
+		throw createHttpError(400, 'Anda tidak dapat memblokir akun Anda sendiri.');
 	}
 
 	const [target] = await sql`
@@ -299,10 +345,10 @@ export async function ubahStatusBanPengguna({ id_pengguna, is_banned, alasan_ban
 		LIMIT 1
 	`;
 	if (!target) {
-		throw validationError('Akun pengguna tidak ditemukan.');
+		throw createHttpError(400, 'Akun pengguna tidak ditemukan.');
 	}
 	if (target.peran === 'superadmin') {
-		throw validationError('Akun Superadmin tidak dapat diblokir.');
+		throw createHttpError(400, 'Akun Superadmin tidak dapat diblokir.');
 	}
 
 	const cleanReason = String(alasan_banned ?? '').trim().slice(0, 200);
@@ -329,7 +375,7 @@ export async function ubahStatusBanPengguna({ id_pengguna, is_banned, alasan_ban
  */
 export async function hapusPenggunaSuperadmin({ id_pengguna, actor_id }) {
 	if (id_pengguna === actor_id) {
-		throw validationError('Anda tidak dapat menghapus akun Anda sendiri.');
+		throw createHttpError(400, 'Anda tidak dapat menghapus akun Anda sendiri.');
 	}
 
 	const [target] = await sql`
@@ -339,10 +385,10 @@ export async function hapusPenggunaSuperadmin({ id_pengguna, actor_id }) {
 		LIMIT 1
 	`;
 	if (!target) {
-		throw validationError('Akun pengguna tidak ditemukan.');
+		throw createHttpError(400, 'Akun pengguna tidak ditemukan.');
 	}
 	if (target.peran === 'superadmin') {
-		throw validationError('Akun Superadmin tidak dapat dihapus.');
+		throw createHttpError(400, 'Akun Superadmin tidak dapat dihapus.');
 	}
 
 	const deleted = await sql.begin(async (tx) => {
@@ -398,21 +444,25 @@ export async function updateRuangAdmin({
 	ramah_difabel,
 	aktif
 }) {
+	const id = parsePositiveInt(id_ruang);
+	if (!id) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
 	const cleanNama = String(nama_ruang ?? '').trim().slice(0, 100);
 	if (!cleanNama) {
-		throw validationError('Nama ruang tidak boleh kosong.');
+		throw createHttpError(400, 'Nama ruang tidak boleh kosong.');
 	}
 	if (!Number.isFinite(lantai) || lantai < 1 || lantai > 4) {
-		throw validationError('Lantai harus bernilai 1 sampai 4.');
+		throw createHttpError(400, 'Lantai harus bernilai 1 sampai 4.');
 	}
 	if (!VALID_TIPE_RUANG.has(tipe_ruang)) {
-		throw validationError('Tipe ruang tidak valid.');
+		throw createHttpError(400, 'Tipe ruang tidak valid.');
 	}
 	if (!Number.isFinite(kapasitas) || kapasitas < 1 || kapasitas > 1000) {
-		throw validationError('Kapasitas ruang harus antara 1 hingga 1000.');
+		throw createHttpError(400, 'Kapasitas ruang harus antara 1 hingga 1000.');
 	}
 	if (!Number.isFinite(tarif_sewa) || tarif_sewa < 0) {
-		throw validationError('Tarif sewa tidak boleh bernilai negatif.');
+		throw createHttpError(400, 'Tarif sewa tidak boleh bernilai negatif.');
 	}
 
 	const cleanFasilitas = (Array.isArray(fasilitas) ? fasilitas : [])
@@ -431,11 +481,11 @@ export async function updateRuangAdmin({
 			keterangan_khusus = ${cleanKeterangan},
 			ramah_difabel = ${Boolean(ramah_difabel)},
 			aktif = ${Boolean(aktif)}
-		WHERE id_ruang = ${id_ruang}
+		WHERE id_ruang = ${id}
 		RETURNING id_ruang, kode_ruang, nama_ruang, kapasitas, tarif_sewa, aktif
 	`;
 	if (!row) {
-		throw validationError('Ruang tidak ditemukan.');
+		throw createHttpError(400, 'Ruang tidak ditemukan.');
 	}
 	return row;
 }
@@ -511,19 +561,19 @@ export async function simpanJadwalUniversal({
 	const cleanProdi = String(prodi ?? '').trim().slice(0, 80);
 
 	if (!cleanKode || !cleanMatkul || !cleanKelas || !cleanSemester || !cleanProdi) {
-		throw validationError('Kode matkul, nama matkul, kelas, semester, dan prodi wajib diisi.');
+		throw createHttpError(400, 'Kode matkul, nama matkul, kelas, semester, dan prodi wajib diisi.');
 	}
 	if (![2023, 2024, 2025, 2026].includes(Number(angkatan))) {
-		throw validationError('Angkatan harus salah satu dari 2023, 2024, 2025, atau 2026.');
+		throw createHttpError(400, 'Angkatan harus salah satu dari 2023, 2024, 2025, atau 2026.');
 	}
 	if (!Number.isFinite(sks) || sks < 1 || sks > 6) {
-		throw validationError('Jumlah SKS harus antara 1 sampai 6.');
+		throw createHttpError(400, 'Jumlah SKS harus antara 1 sampai 6.');
 	}
 	if (!Number.isFinite(hari_jadwal) || hari_jadwal < 1 || hari_jadwal > 6) {
-		throw validationError('Hari kuliah harus antara Senin (1) sampai Sabtu (6).');
+		throw createHttpError(400, 'Hari kuliah harus antara Senin (1) sampai Sabtu (6).');
 	}
 	if (!jam_mulai || !jam_selesai || jam_selesai <= jam_mulai) {
-		throw validationError('Jam selesai harus lebih akhir daripada jam mulai.');
+		throw createHttpError(400, 'Jam selesai harus lebih akhir daripada jam mulai.');
 	}
 
 	if (id_ruang_tetap && aktif) {
@@ -541,7 +591,7 @@ export async function simpanJadwalUniversal({
 			LIMIT 1
 		`;
 		if (bentrok) {
-			throw validationError(
+			throw createHttpError(400, 
 				`Bentrok jadwal di ruang ${bentrok.kode_ruang} dengan ${bentrok.kode_matkul} (${bentrok.nama_kelas}).`
 			);
 		}
@@ -567,7 +617,7 @@ export async function simpanJadwalUniversal({
 			RETURNING id_kelas, kode_matkul, nama_matkul, nama_kelas
 		`;
 		if (!row) {
-			throw validationError('Jadwal mata kuliah tidak ditemukan.');
+			throw createHttpError(400, 'Jadwal mata kuliah tidak ditemukan.');
 		}
 		return row;
 	}
@@ -599,7 +649,7 @@ export async function hapusJadwalUniversal(id_kelas) {
 		RETURNING id_kelas, kode_matkul, nama_matkul
 	`;
 	if (!row) {
-		throw validationError('Jadwal mata kuliah tidak ditemukan.');
+		throw createHttpError(400, 'Jadwal mata kuliah tidak ditemukan.');
 	}
 	return row;
 }

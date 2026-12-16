@@ -19,15 +19,21 @@ export function hashPassword(password) {
 	return `${salt}:${hash}`;
 }
 
+const HEX_REGEX = /^[0-9a-fA-F]+$/;
+
 /**
  * @param {string} password
  * @param {string | null | undefined} storedHash
  */
 export function verifyPassword(password, storedHash) {
-	if (!storedHash) return false;
+	if (typeof password !== 'string' || !password || typeof storedHash !== 'string' || !storedHash) {
+		return false;
+	}
 
-	const [salt, key] = storedHash.split(':');
-	if (!salt || !key || key.length % 2 !== 0) return false;
+	const parts = storedHash.split(':');
+	if (parts.length !== 2) return false;
+	const [salt, key] = parts;
+	if (!salt || !key || key.length !== 128 || !HEX_REGEX.test(key)) return false;
 
 	const derived = scryptSync(password, salt, 64);
 	const keyBuf = hexToBytes(key);
@@ -38,6 +44,12 @@ export function verifyPassword(password, storedHash) {
 export async function buatSesiLogin(id_pengguna) {
 	const id_sesi = `s_${randomBytes(16).toString('hex')}`;
 	const berlaku_sampai = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+	await sql`
+		DELETE FROM sesi_login
+		WHERE id_pengguna = ${id_pengguna}
+		  AND berlaku_sampai <= now()
+	`;
 
 	await sql`
 		INSERT INTO sesi_login (id_sesi, id_pengguna, berlaku_sampai)
@@ -68,4 +80,50 @@ export async function hapusSesiLogin(id_sesi) {
 		DELETE FROM sesi_login
 		WHERE id_sesi = ${id_sesi}
 	`;
+}
+
+/** @param {number} id_pengguna */
+export async function ambilAuthPengguna(id_pengguna) {
+	const [row] = await sql`
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi, xp, avatar_config, password_hash
+		FROM pengguna
+		WHERE id_pengguna = ${id_pengguna}
+		LIMIT 1
+	`;
+	return row ?? null;
+}
+
+/**
+ * @param {number} id_pengguna
+ * @param {string} nama_lengkap
+ */
+export async function ubahNamaPengguna(id_pengguna, nama_lengkap) {
+	const [row] = await sql`
+		UPDATE pengguna
+		SET nama_lengkap = ${nama_lengkap}
+		WHERE id_pengguna = ${id_pengguna}
+		RETURNING id_pengguna, email, nama_lengkap, peran, prodi
+	`;
+	return row ?? null;
+}
+
+/**
+ * @param {number} id_pengguna
+ * @param {string} password_hash
+ * @param {string | null} [keepSessionId]
+ */
+export async function ubahPasswordPengguna(id_pengguna, password_hash, keepSessionId = null) {
+	await sql`
+		UPDATE pengguna
+		SET password_hash = ${password_hash}
+		WHERE id_pengguna = ${id_pengguna}
+	`;
+
+	if (keepSessionId) {
+		await sql`
+			DELETE FROM sesi_login
+			WHERE id_pengguna = ${id_pengguna}
+			  AND id_sesi <> ${keepSessionId}
+		`;
+	}
 }

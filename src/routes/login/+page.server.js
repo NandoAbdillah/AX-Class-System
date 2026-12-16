@@ -8,6 +8,7 @@ import {
 import { cariPenggunaByEmail } from '#lib/server/booking.js';
 import { isGoogleAuthConfigured, mapGoogleError } from '#lib/server/googleAuth.js';
 import { defaultHomeForRole } from '#lib/roles.js';
+import { isValidEmail, normalizeEmail } from '#lib/server/validators.js';
 
 export function load({ url }) {
 	return {
@@ -17,13 +18,13 @@ export function load({ url }) {
 }
 
 export const actions = {
-	login: async ({ request, cookies }) => {
+	login: async ({ request, cookies, url }) => {
 		const formData = await request.formData();
-		const email = String(formData.get('login-email') ?? '').trim();
+		const email = normalizeEmail(formData.get('login-email'));
 		const password = String(formData.get('login-password') ?? '');
 
-		if (!email || !password) {
-			return fail(400, { error: 'Email dan password wajib diisi.' });
+		if (!isValidEmail(email) || !password) {
+			return fail(400, { error: 'Email kampus dan password wajib diisi dengan benar.' });
 		}
 
 		let redirectTarget = '/studio';
@@ -49,6 +50,7 @@ export const actions = {
 				path: '/',
 				httpOnly: true,
 				sameSite: 'lax',
+				secure: url?.protocol === 'https:',
 				expires: berlaku_sampai
 			});
 		} catch (err) {
