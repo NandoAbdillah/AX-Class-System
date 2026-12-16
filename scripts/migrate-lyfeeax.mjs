@@ -1,4 +1,10 @@
 import postgres from 'postgres';
+import { randomBytes, scryptSync } from 'node:crypto';
+
+function hashPassword(password) {
+	const salt = randomBytes(16).toString('hex');
+	return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
+}
 
 process.loadEnvFile?.();
 
@@ -28,6 +34,17 @@ async function migrate() {
 	await sql`
 		ALTER TABLE pengguna
 		ALTER COLUMN password_hash DROP NOT NULL
+	`;
+
+	await sql`
+		ALTER TABLE pengguna
+		DROP CONSTRAINT IF EXISTS pengguna_peran_check
+	`;
+
+	await sql`
+		ALTER TABLE pengguna
+		ADD CONSTRAINT pengguna_peran_check
+		CHECK (peran IN ('mahasiswa', 'pj', 'dosen', 'admin', 'superadmin'))
 	`;
 
 	await sql`
@@ -593,6 +610,13 @@ async function migrate() {
 				posisi_y = EXCLUDED.posisi_y
 		`;
 	}
+
+	const superadminHash = hashPassword('superadmin123');
+	await sql`
+		INSERT INTO pengguna (nama_lengkap, email, password_hash, peran, prodi, xp)
+		VALUES ('Superadmin A10', 'superadmin@unesa.ac.id', ${superadminHash}, 'superadmin', 'Teknik Informatika', 500)
+		ON CONFLICT (email) DO NOTHING
+	`;
 
 	const count = await sql`SELECT count(*)::int AS total FROM ruang WHERE aktif = TRUE`;
 	console.log('Migration complete. Active rooms:', count[0].total);

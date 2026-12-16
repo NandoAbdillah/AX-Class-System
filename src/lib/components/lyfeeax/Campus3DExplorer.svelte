@@ -1152,16 +1152,11 @@
 					<span class="hud-pill hud-pill--loading font-mono">
 						Memuat Gedung A10 {Math.round(glbPercent)}%
 					</span>
-				{:else if glbStatus === 'ready'}
-					<!-- <span class="hud-pill hud-pill--ready font-mono">A10.glb Aktif</span> -->
-				{:else}
+				{:else if glbStatus === 'error'}
 					<button type="button" class="hud-pill hud-pill--error" onclick={loadBuildingGlb}>
 						Gagal memuat model · Coba lagi
 					</button>
 				{/if}
-				<!-- <span class="hud-pill font-mono hide-sm"> -->
-					<!-- X {playerX >= 0 ? '+' : ''}{playerX.toFixed(1)} · Z {playerZ >= 0 ? '+' : ''}{playerZ.toFixed(1)} -->
-				<!-- </span> -->
 			</div>
 
 			<div class="hud-top__right">
@@ -1204,7 +1199,7 @@
 		{#if missionComplete}
 			<div class="hud-complete hud-panel" role="status">
 				<div>
-					<strong>Tur Mini-Game Gedung A10 Selesai!</strong>
+					<strong>Eksplorasi Gedung A10 Selesai!</strong>
 					<p class="font-mono">
 						{CAMPUS_ZONES.length} Zona · {COLLECTIBLE_TOKENS.length} Token · {scoreXp} XP · Waktu {formatTime(
 							elapsedSecDisplay
@@ -1282,7 +1277,7 @@
 							</button>
 							<div class="hud-dialog__actions">
 								<a href={`/studio?floor=${zone.floorParam}`} class="btn btn-primary btn-sm">
-									Buka Lantai di Studio
+									Buka Denah Lantai
 								</a>
 								{#if onselectroom && activeZoneRooms[0]}
 									<button

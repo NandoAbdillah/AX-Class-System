@@ -86,7 +86,7 @@
 		exporting = true;
 		try {
 			await exportAvatarPng(draft);
-			feedback = 'PNG karakter berhasil diunduh (1024x1536).';
+			feedback = 'Gambar avatar berhasil diunduh.';
 		} catch {
 			feedback = 'Gagal mengekspor PNG karakter.';
 		} finally {
@@ -151,7 +151,7 @@
 		<div>
 			<h2 id="av-modal-title" class="text-xl font-bold tracking-tight">Kustomisasi Karakter Mahasiswa</h2>
 			<p class="mt-0.5 text-[0.85rem] text-[var(--text-muted)]">
-				Karakter ini tampil di dalam ruangan saat Anda melakukan QR Check-in dan di AX Feed.
+				Tampil di peta 3D saat check-in dan AX Feed.
 			</p>
 		</div>
 		<button type="button" class="btn btn-outline btn-sm shrink-0" onclick={() => dialogEl?.close()}>
@@ -197,7 +197,7 @@
 					disabled={exporting}
 					onclick={handleExportPng}
 				>
-					{exporting ? 'Merender...' : 'Unduh PNG'}
+					{exporting ? 'Menyimpan...' : 'Unduh PNG'}
 				</button>
 			</div>
 		</div>

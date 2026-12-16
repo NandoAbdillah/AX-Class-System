@@ -1,4 +1,5 @@
 import { isRedirect, redirect } from '@sveltejs/kit';
+import { defaultHomeForRole } from '#lib/roles.js';
 import { buatSesiLogin, COOKIE_SESI } from '#lib/server/auth.js';
 import {
 	COOKIE_GOOGLE_OAUTH,
@@ -61,10 +62,10 @@ export async function GET({ url, cookies }) {
 			throw redirect(302, '/login?error=domain_not_allowed');
 		}
 
-		const nextPath =
+		const explicitNext =
 			saved.next && saved.next.startsWith('/') && !saved.next.startsWith('//')
 				? saved.next
-				: '/studio';
+				: '';
 
 		const displayName = profile.name || profile.email.split('@')[0];
 		let user = await findExistingGoogleUser({
@@ -78,7 +79,7 @@ export async function GET({ url, cookies }) {
 					googleId: profile.sub,
 					email: profile.email,
 					name: displayName,
-					next: nextPath,
+					next: explicitNext,
 					exp: Date.now() + 10 * 60 * 1000
 				});
 				cookies.set(COOKIE_GOOGLE_PENDING, pendingToken, {
@@ -108,7 +109,8 @@ export async function GET({ url, cookies }) {
 			expires: berlaku_sampai
 		});
 
-		throw redirect(303, nextPath);
+		const finalNext = explicitNext || defaultHomeForRole(user.peran);
+		throw redirect(303, finalNext);
 	} catch (err) {
 		if (isRedirect(err)) throw err;
 		console.error('Google OAuth callback error:', err);

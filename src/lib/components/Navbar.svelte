@@ -1,17 +1,26 @@
 <script>
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { ROLE_LABELS, dashboardLabelForRole, isManagerRole } from '#lib/roles.js';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 
 	let { user = null } = $props();
 	let menuOpen = $state(false);
 	let theme = $state('dark');
 
-	const navLinks = [
+	const baseLinks = [
 		{ href: '/', label: 'Beranda' },
 		{ href: '/studio', label: 'Peta 3D' },
 		{ href: '/booking', label: 'Jadwal & Sewa' }
 	];
+
+	const navLinks = $derived.by(() => {
+		if (!isManagerRole(user?.peran)) return baseLinks;
+		return [
+			...baseLinks,
+			{ href: '/dashboard', label: dashboardLabelForRole(user?.peran) }
+		];
+	});
 
 	/** @param {string} href */
 	function isActive(href) {
@@ -128,6 +137,7 @@
 			{#if user}
 				<div class="user-chip">
 					<span class="user-name">{user.nama_lengkap}</span>
+					<span class="user-role">{ROLE_LABELS[user.peran] ?? user.peran}</span>
 					<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
 				</div>
 				<form method="POST" action="/login?/logout">
@@ -179,7 +189,7 @@
 
 			{#if user}
 				<div class="mobile-user">
-					<span>{user.nama_lengkap} ({user.peran})</span>
+					<span>{user.nama_lengkap} ({ROLE_LABELS[user.peran] ?? user.peran})</span>
 					<span class="code-tag">{user.xp ?? 0} XP</span>
 				</div>
 				<form method="POST" action="/login?/logout">
@@ -411,6 +421,15 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.user-role {
+		padding: 2px 7px;
+		border-radius: 999px;
+		background-color: var(--brand-cobalt-soft);
+		color: var(--brand-cobalt);
+		font-size: 0.72rem;
+		font-weight: 700;
 	}
 
 	.user-xp {

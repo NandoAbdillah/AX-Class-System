@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
+	import { canBookClass } from '#lib/roles.js';
 	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
@@ -250,10 +251,10 @@
 </script>
 
 <svelte:head>
-	<title>Virtual Twin 3D Gedung A10 | LyfeeAX UNESA</title>
+	<title>Peta 3D Gedung A10 | LyfeeAX UNESA</title>
 	<meta
 		name="description"
-		content="Diorama 3D Gedung A10 Teknik Informatika UNESA per lantai dengan avatar chibi yang dapat berjalan masuk ke seluruh ruangan, QR check-in, AX Feed, booking kelas, dan sewa Auditorium."
+		content="Peta 3D Gedung A10 Teknik Informatika UNESA per lantai dengan QR check-in, AX Feed, booking kelas, dan sewa ruang."
 	/>
 </svelte:head>
 
@@ -399,8 +400,8 @@
 						</button>
 					{:else}
 						<span>
-							Avatar di koridor Lantai {activeFloor === 'auditorium' ? '4' : activeFloor}. Gunakan
-							<kbd class="font-mono">WASD</kbd> / tombol arah atau klik ruangan untuk masuk.
+							Koridor Lantai {activeFloor === 'auditorium' ? '4' : activeFloor} ·
+							<kbd class="font-mono">WASD</kbd> atau klik ruangan
 						</span>
 					{/if}
 				</div>
@@ -597,8 +598,7 @@
 										<h3>Penghuni Aktif ({selectedRoom.occupants.length})</h3>
 										{#if selectedRoom.occupants.length === 0}
 											<p class="empty-box">
-												Belum ada mahasiswa check-in di {selectedRoom.kode_ruang}. Pindai QR pintu untuk
-												menampilkan avatar Anda di ruangan 3D ini.
+												Belum ada yang check-in di {selectedRoom.kode_ruang}.
 											</p>
 										{:else}
 											<ul class="occupant-list">
@@ -652,7 +652,7 @@
 												<input type="hidden" name="id_ruang" value={selectedRoom.id_ruang} />
 												<div class="field-group">
 													<div class="label-row">
-														<label for="qr-input">Token QR Pintu</label>
+														<label for="qr-input">Kode QR Ruang</label>
 														<button
 															type="button"
 															class="link-btn"
@@ -672,7 +672,7 @@
 													/>
 												</div>
 												<div class="field-group">
-													<label for="bubble-input">Gelembung Status Avatar</label>
+													<label for="bubble-input">Status Aktivitas</label>
 													<input
 														id="bubble-input"
 														name="status_pesan"
@@ -720,13 +720,24 @@
 												</p>
 											</div>
 										{:else}
-											<p class="helper-copy">
-												Jadwal otomatis dicek agar tidak bentrok dengan kelas lain.
-											</p>
 											{#if !data.user}
 											<div class="login-prompt">
-												<p>Masuk akun mahasiswa, PJ Kelas, atau dosen untuk mengajukan kelas.</p>
+												<p>Masuk sebagai PJ Kelas untuk mengajukan booking ruang kuliah.</p>
 												<a href="/login" class="btn btn-primary btn-sm">Masuk Akun</a>
+											</div>
+										{:else if !canBookClass(data.user.peran)}
+											<div class="login-prompt">
+												<p>
+													Booking kelas kuliah khusus untuk <strong>PJ Kelas</strong>. Mahasiswa biasa
+													hanya dapat menggunakan fitur Sewa Ruang.
+												</p>
+												<button
+													type="button"
+													class="btn btn-primary btn-sm"
+													onclick={() => (roomActionTab = 'sewa')}
+												>
+													Buka Tab Sewa Ruang
+												</button>
 											</div>
 										{:else}
 											<form
@@ -785,7 +796,7 @@
 													<textarea id="bk-note" name="catatan" rows="2" bind:value={bookNote} placeholder="Contoh: Kelas pengganti Pemweb" required></textarea>
 												</div>
 												<button type="submit" class="btn btn-primary full-width" disabled={submitting}>
-													{submitting ? 'Memeriksa Bentrok...' : `Ajukan ${selectedRoom.kode_ruang}`}
+													{submitting ? 'Mengirim...' : `Ajukan ${selectedRoom.kode_ruang}`}
 												</button>
 											</form>
 											{/if}
@@ -898,7 +909,7 @@
 									<div class="action-section">
 										<h3>Ulasan Fasilitas Ruang</h3>
 										<p class="helper-copy">
-											Rating 1 atau 2 bintang otomatis membuka tiket perbaikan ke Pengelola Gedung A10.
+											Rating 1–2 bintang otomatis diteruskan ke Staff TU.
 										</p>
 										{#if data.user}
 											<form
@@ -984,7 +995,6 @@
 					{:else if sideTab === 'feed'}
 						<div class="feed-panel">
 							<h2>AX Feed Gedung A10</h2>
-							<p class="helper-copy">Info kelas kosong, diskusi kuliah, cari tim lomba, dan showcase proyek.</p>
 
 							{#if data.user}
 								<form

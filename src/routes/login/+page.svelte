@@ -18,8 +18,7 @@
 	<section class="auth-card" aria-labelledby="login-title">
 		<h1 id="login-title">Masuk ke LyfeeAX</h1>
 		<p class="auth-subtitle">
-			Gunakan email kampus UNESA untuk melakukan QR check-in ruang, meminjam kelas, atau mengelola
-			fasilitas Gedung A10.
+			Masuk menggunakan email kampus UNESA.
 		</p>
 
 		{#if form?.error}
@@ -50,34 +49,11 @@
 				</svg>
 				<span>Lanjutkan dengan Google UNESA</span>
 			</a>
-		{:else}
-			<button type="button" class="btn-google" disabled title="Tambahkan GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET di .env">
-				<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-					<path
-						fill="#4285F4"
-						d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-					/>
-					<path
-						fill="#34A853"
-						d="M12 24c3.3 0 6.08-1.09 8.1-2.96l-3.88-3.05c-1.08.72-2.45 1.16-4.22 1.16-3.24 0-5.99-2.19-6.97-5.13H1.05v3.14C3.06 21.15 7.21 24 12 24Z"
-					/>
-					<path
-						fill="#FBBC05"
-						d="M5.03 14.02c-.25-.74-.39-1.54-.39-2.36 0-.82.14-1.62.39-2.36V6.16H1.05C.38 7.5 0 9.01 0 11.66s.38 4.16 1.05 5.5l3.98-3.14Z"
-					/>
-					<path
-						fill="#EA4335"
-						d="M12 4.75c1.8 0 3.41.62 4.68 1.84l3.51-3.51C18.07 1.19 15.3 0 12 0 7.21 0 3.06 2.85 1.05 6.84l3.98 3.14C6.01 6.94 8.76 4.75 12 4.75Z"
-					/>
-				</svg>
-				<span>Lanjutkan dengan Google</span>
-			</button>
-			<p class="oauth-hint">Aktifkan dengan mengisi <code class="font-mono">GOOGLE_CLIENT_ID</code> &amp; <code class="font-mono">GOOGLE_CLIENT_SECRET</code> di <code class="font-mono">.env</code>.</p>
-		{/if}
 
-		<div class="auth-divider" aria-hidden="true">
-			<span>atau masuk dengan email</span>
-		</div>
+			<div class="auth-divider" aria-hidden="true">
+				<span>atau masuk dengan email</span>
+			</div>
+		{/if}
 
 		<form
 			method="POST"
@@ -117,7 +93,7 @@
 			</label>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-				{loading ? 'Memeriksa sesi akun...' : 'Masuk ke Peta A10'}
+				{loading ? 'Memproses...' : 'Masuk'}
 			</button>
 		</form>
 
@@ -173,16 +149,9 @@
 			border-color 140ms ease;
 	}
 
-	.btn-google:hover:not(:disabled) {
+	.btn-google:hover {
 		background: var(--bg-sunken);
 		border-color: var(--border-strong);
-	}
-
-	.oauth-hint {
-		margin-top: 8px;
-		font-size: 0.78rem;
-		color: var(--text-muted);
-		text-align: center;
 	}
 
 	.auth-divider {

@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { defaultHomeForRole } from '#lib/roles.js';
 import { buatSesiLogin, COOKIE_SESI } from '#lib/server/auth.js';
 import {
 	COOKIE_GOOGLE_PENDING,
@@ -70,7 +71,7 @@ export const actions = {
 		const nextPath =
 			pending.next && pending.next.startsWith('/') && !pending.next.startsWith('//')
 				? pending.next
-				: '/studio';
+				: defaultHomeForRole(user.peran);
 		throw redirect(303, nextPath);
 	}
 };

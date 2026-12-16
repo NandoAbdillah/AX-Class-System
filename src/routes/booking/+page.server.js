@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { isFacilityAdminRole, isManagerRole } from '#lib/roles.js';
 import {
 	buatPeminjaman,
 	getDaftarKelas,
@@ -17,7 +18,7 @@ import {
 } from '#lib/server/lyfeeax.js';
 
 export async function load({ locals }) {
-	const isManager = locals.user?.peran === 'admin' || locals.user?.peran === 'dosen';
+	const isManager = isManagerRole(locals.user?.peran);
 	try {
 		const [ruang, kelas, peminjaman, snapshot, studentAccounts] = await Promise.all([
 			getDaftarRuang(),
@@ -91,7 +92,7 @@ export const actions = {
 				catatan
 			});
 
-			return { success: 'Pengajuan peminjaman kelas berhasil disimpan tanpa bentrok jadwal.' };
+			return { success: 'Pengajuan peminjaman kelas berhasil dikirim.' };
 		} catch (err) {
 			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
@@ -187,9 +188,9 @@ export const actions = {
 	},
 
 	updateStatus: async ({ request, locals }) => {
-		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+		if (!locals.user || !isManagerRole(locals.user.peran)) {
 			return fail(403, {
-				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat mengubah status persetujuan.'
+				error: 'Hanya Pengelola (Dosen, Staff TU, atau Superadmin) yang dapat mengubah status persetujuan.'
 			});
 		}
 
@@ -197,7 +198,7 @@ export const actions = {
 		const id_peminjaman = Number(formData.get('id_peminjaman'));
 		const status = String(formData.get('status') ?? '');
 
-		const statusValid = ['disetujui', 'selesai', 'dibatalkan'];
+		const statusValid = ['disetujui', 'selesai', 'ditolak', 'dibatalkan'];
 		if (!id_peminjaman || !statusValid.includes(status)) {
 			return fail(400, { error: 'Data status tidak valid.' });
 		}
@@ -219,9 +220,9 @@ export const actions = {
 	},
 
 	delete: async ({ request, locals }) => {
-		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+		if (!locals.user || !isManagerRole(locals.user.peran)) {
 			return fail(403, {
-				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menghapus arsip peminjaman.'
+				error: 'Hanya Pengelola (Dosen, Staff TU, atau Superadmin) yang dapat menghapus arsip peminjaman.'
 			});
 		}
 
@@ -242,9 +243,9 @@ export const actions = {
 	},
 
 	resolveTicket: async ({ request, locals }) => {
-		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+		if (!locals.user || !isFacilityAdminRole(locals.user.peran)) {
 			return fail(403, {
-				error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menutup tiket perbaikan.'
+				error: 'Hanya Staff TU atau Superadmin yang dapat menutup tiket perbaikan fasilitas.'
 			});
 		}
 
@@ -257,9 +258,9 @@ export const actions = {
 	},
 
 	setStudentRole: async ({ request, locals }) => {
-		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+		if (!locals.user || !isManagerRole(locals.user.peran)) {
 			return fail(403, {
-				error: 'Hanya Dosen atau Admin Staff Tata Usaha yang dapat mengubah peran mahasiswa.'
+				error: 'Hanya Dosen, Staff Tata Usaha, atau Superadmin yang dapat mengubah peran mahasiswa.'
 			});
 		}
 

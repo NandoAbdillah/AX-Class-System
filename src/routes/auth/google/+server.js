@@ -9,7 +9,7 @@ import {
 
 /** @param {string | null} raw */
 function sanitizeNextPath(raw) {
-	if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '/studio';
+	if (!raw || !raw.startsWith('/') || raw.startsWith('//')) return '';
 	return raw;
 }
 

@@ -7,6 +7,7 @@ import {
 } from '#lib/server/auth.js';
 import { cariPenggunaByEmail } from '#lib/server/booking.js';
 import { isGoogleAuthConfigured, mapGoogleError } from '#lib/server/googleAuth.js';
+import { defaultHomeForRole } from '#lib/roles.js';
 
 export function load({ url }) {
 	return {
@@ -25,6 +26,7 @@ export const actions = {
 			return fail(400, { error: 'Email dan password wajib diisi.' });
 		}
 
+		let redirectTarget = '/studio';
 		try {
 			const user = await cariPenggunaByEmail(email);
 
@@ -32,6 +34,7 @@ export const actions = {
 				return fail(401, { error: 'Email atau password salah.' });
 			}
 
+			redirectTarget = defaultHomeForRole(user.peran);
 			const { id_sesi, berlaku_sampai } = await buatSesiLogin(user.id_pengguna);
 
 			cookies.set(COOKIE_SESI, id_sesi, {
@@ -52,7 +55,7 @@ export const actions = {
 			return fail(500, { error: 'Gagal memeriksa akun saat ini. Silakan coba lagi.' });
 		}
 
-		throw redirect(303, '/studio');
+		throw redirect(303, redirectTarget);
 	},
 
 	logout: async ({ cookies }) => {

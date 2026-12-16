@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { ROLE_LABELS, canBookClass, isFacilityAdminRole, isManagerRole } from '#lib/roles.js';
 	import FormField from '#lib/components/FormField.svelte';
 
 	let { data, form } = $props();
 
 	type FormMode = 'akademik' | 'sewa';
 
-	let formMode = $state<FormMode>('akademik');
+	let userSelectedMode = $state<FormMode | null>(null);
+	const formMode = $derived<FormMode>(
+		userSelectedMode ?? (data.user && !canBookClass(data.user.peran) ? 'sewa' : 'akademik')
+	);
 	let tanggal = $state(new Date().toISOString().slice(0, 10));
 	let jamMulai = $state('08:00');
 	let jamSelesai = $state('10:00');
@@ -18,9 +22,9 @@
 	let cariMahasiswa = $state('');
 	let loading = $state(false);
 
-	const isManager = $derived(
-		data.user?.peran === 'admin' || data.user?.peran === 'dosen'
-	);
+	const isManager = $derived(isManagerRole(data.user?.peran));
+	const isFacilityAdmin = $derived(isFacilityAdminRole(data.user?.peran));
+	const allowClassBooking = $derived(canBookClass(data.user?.peran));
 
 	const bookableRooms = $derived(
 		(data.ruang ?? []).filter(
@@ -94,13 +98,9 @@
 <div class="booking-page container">
 	<header class="page-head">
 		<div>
-			<h1>Jadwal Kelas, Peminjaman & Sewa Auditorium A10</h1>
-			<!-- <p>
-				Kelola kelas pengganti bebas bentrok (<code class="font-mono">btree_gist</code>) dan
-				simulasi pembayaran sewa ruang kegiatan Gedung A10.
-			</p> -->
+			<h1>Jadwal Kelas, Peminjaman &amp; Sewa Auditorium A10</h1>
 		</div>
-		<a href="/studio" class="btn btn-outline btn-sm">Pilih dari Peta Isometric</a>
+		<a href="/studio" class="btn btn-outline btn-sm">Buka Peta 3D</a>
 	</header>
 
 	{#if data.dbError}
@@ -124,7 +124,7 @@
 					class="mode-tab"
 					class:is-active={formMode === 'akademik'}
 					aria-selected={formMode === 'akademik'}
-					onclick={() => (formMode = 'akademik')}
+					onclick={() => (userSelectedMode = 'akademik')}
 				>
 					Booking Kelas (Gratis)
 				</button>
@@ -134,7 +134,7 @@
 					class="mode-tab"
 					class:is-active={formMode === 'sewa'}
 					aria-selected={formMode === 'sewa'}
-					onclick={() => (formMode = 'sewa')}
+					onclick={() => (userSelectedMode = 'sewa')}
 				>
 					Sewa Auditorium / Event
 				</button>
@@ -144,12 +144,27 @@
 				<div class="auth-prompt">
 					<p class="auth-prompt__title">Masuk akun kampus untuk mengajukan jadwal atau sewa.</p>
 					<p class="auth-prompt__sub">
-						Mahasiswa dan PJ Kelas dapat meminjam kelas gratis atau menyewa Auditorium; Dosen dan
-						Admin TU mengelola persetujuan serta tiket fasilitas.
+						Masuk dengan akun UNESA untuk mengajukan jadwal kelas atau sewa ruang.
 					</p>
 					<a href="/login" class="btn btn-primary btn-sm">Masuk ke LyfeeAX</a>
 				</div>
 			{:else if formMode === 'akademik'}
+				{#if !allowClassBooking}
+					<div class="auth-prompt">
+						<p class="auth-prompt__title">Booking kelas kuliah khusus untuk PJ Kelas.</p>
+						<p class="auth-prompt__sub">
+							Akun Anda berstatus <strong>{ROLE_LABELS[data.user.peran] ?? data.user.peran}</strong>.
+							Mahasiswa biasa hanya dapat menggunakan <strong>Sewa Ruang</strong>.
+						</p>
+						<button
+							type="button"
+							class="btn btn-primary btn-sm"
+							onclick={() => (userSelectedMode = 'sewa')}
+						>
+							Buka Tab Sewa Ruang
+						</button>
+					</div>
+				{:else}
 				<h2 id="form-heading">Formulir Peminjaman Kelas Kuliah</h2>
 				<form
 					method="POST"
@@ -247,9 +262,10 @@
 					</div>
 
 					<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-						{loading ? 'Memeriksa bentrok jadwal...' : 'Ajukan Peminjaman Kelas'}
+						{loading ? 'Menyimpan...' : 'Ajukan Peminjaman Kelas'}
 					</button>
 				</form>
+				{/if}
 			{:else}
 				<h2 id="form-heading">Sewa Auditorium & Ruang Kegiatan</h2>
 				<form
@@ -343,7 +359,6 @@
 				<section class="list-card" aria-labelledby="invoice-heading">
 					<div class="list-head">
 						<h2 id="invoice-heading">Invoice Sewa Ruang ({data.invoices.length})</h2>
-						<span class="code-tag">TAGIHAN SEWA</span>
 					</div>
 
 					<ul class="invoice-list">
@@ -382,11 +397,10 @@
 				</section>
 			{/if}
 
-			{#if isManager && (data.tickets ?? []).length > 0}
+			{#if isFacilityAdmin && (data.tickets ?? []).length > 0}
 				<section class="list-card" aria-labelledby="ticket-heading">
 					<div class="list-head">
 						<h2 id="ticket-heading">Tiket Perbaikan Fasilitas ({data.tickets.length})</h2>
-						<span class="code-tag">PENGELOLA A10</span>
 					</div>
 
 					<ul class="invoice-list">

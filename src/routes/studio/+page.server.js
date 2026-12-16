@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { isFacilityAdminRole } from '#lib/roles.js';
 import { buatPeminjaman } from '#lib/server/booking.js';
 import {
 	bayarInvoiceSandbox,
@@ -119,7 +120,7 @@ export const actions = {
 				jumlah_mahasiswa,
 				catatan
 			});
-			return { success: 'Peminjaman ruang kelas berhasil diajukan tanpa bentrok jadwal.' };
+			return { success: 'Pengajuan peminjaman kelas berhasil dikirim.' };
 		} catch (err) {
 			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
@@ -285,8 +286,8 @@ export const actions = {
 	},
 
 	resolveTicket: async ({ request, locals }) => {
-		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
-			return fail(403, { error: 'Hanya Pengelola (Dosen atau Admin TU) yang dapat menutup tiket.' });
+		if (!locals.user || !isFacilityAdminRole(locals.user.peran)) {
+			return fail(403, { error: 'Hanya Staff TU atau Superadmin yang dapat menutup tiket fasilitas.' });
 		}
 		const fd = await request.formData();
 		const id_ulasan = Number(fd.get('id_ulasan'));

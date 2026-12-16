@@ -42,7 +42,7 @@
 					<input type="radio" name="peran" value="dosen" bind:group={peran} />
 					<div class="role-card__body">
 						<strong>Dosen Pengampu</strong>
-						<span>Mengelola persetujuan peminjaman kelas, jadwal kuliah, dan tiket fasilitas.</span>
+						<span>Persetujuan booking kelas kuliah dan penetapan PJ Kelas.</span>
 					</div>
 				</label>
 
@@ -50,7 +50,7 @@
 					<input type="radio" name="peran" value="admin" bind:group={peran} />
 					<div class="role-card__body">
 						<strong>Admin / Staff Tata Usaha</strong>
-						<span>Mengelola persetujuan ruang, sewa Auditorium, dan administrasi Gedung A10.</span>
+						<span>Persetujuan ruang, sewa kegiatan, tiket fasilitas, dan penetapan PJ Kelas.</span>
 					</div>
 				</label>
 			</div>

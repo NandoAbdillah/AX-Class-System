@@ -351,7 +351,7 @@
 				powerPreference: 'high-performance'
 			});
 		} catch {
-			webglError = 'Browser tidak mendukung WebGL untuk diorama 3D.';
+			webglError = 'Browser tidak mendukung tampilan 3D.';
 			return;
 		}
 
@@ -1490,7 +1490,7 @@
 	<canvas bind:this={canvasEl} class="diorama-canvas"></canvas>
 
 	{#if !webglReady && !webglError}
-		<div class="diorama-status" role="status">Menyiapkan diorama 3D Gedung A10...</div>
+		<div class="diorama-status" role="status">Memuat peta 3D Gedung A10...</div>
 	{:else if webglError}
 		<div class="diorama-status is-error" role="alert">{webglError}</div>
 	{/if}

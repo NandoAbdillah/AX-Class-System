@@ -20,8 +20,7 @@
 	<section class="auth-card" aria-labelledby="register-title">
 		<h1 id="register-title">Daftar Akun Warga A10</h1>
 		<p class="auth-subtitle">
-			Pilih kelompok peran sesuai tugas Anda: Mahasiswa / PJ Kelas untuk aktivitas perkuliahan,
-			atau Dosen / Admin TU untuk pengelola ruang Gedung A10.
+			Buat akun menggunakan email kampus UNESA.
 		</p>
 
 		{#if form?.error}

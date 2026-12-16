@@ -251,9 +251,9 @@
 	>
 		<header class="a11y-head">
 			<div>
-				<h2 id="a11y-suite-title" class="font-display">Pusat Aksesibilitas WCAG</h2>
+				<h2 id="a11y-suite-title" class="font-display">Pengaturan Aksesibilitas</h2>
 				<p class="a11y-sub">
-					Sesuaikan kontras, ukuran huruf, panduan baca, dan suara halaman di seluruh LyfeeAX.
+					Sesuaikan tampilan, panduan baca, dan pembaca halaman di LyfeeAX.
 				</p>
 			</div>
 			<div class="a11y-head-actions">
@@ -323,7 +323,7 @@
 					>
 						{readerStatus === 'speaking' || readerStatus === 'synthesizing' || readerStatus === 'loading-model'
 							? 'Hentikan Pembaca Halaman'
-							: 'Bacakan Ringkasan Halaman (Suara AI)'}
+							: 'Bacakan Halaman'}
 					</button>
 					{#if readerError}
 						<p class="a11y-err" role="alert">{readerError}</p>

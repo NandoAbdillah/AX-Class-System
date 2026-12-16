@@ -272,10 +272,10 @@
 </script>
 
 <svelte:head>
-	<title>LyfeeAX | Virtual Campus Twin Gedung A10 UNESA</title>
+	<title>LyfeeAX | Gedung A10 UNESA</title>
 	<meta
 		name="description"
-		content="Denah interaktif Gedung A10 Teknik Informatika UNESA: pantau kelas kosong realtime, QR check-in avatar Chibi, AX Feed, asisten suara AI, dan aksesibilitas lengkap."
+		content="Peta 3D Gedung A10 Teknik Informatika UNESA untuk pantau ruang kosong, QR check-in, jadwal kelas, dan sewa ruang."
 	/>
 </svelte:head>
 
@@ -426,7 +426,7 @@
 					<span>LYFEE</span>
 					<span>IN A10</span>
 				</h1>
-				<p class="hero-kicker gsap-hero-item">VIRTUAL CAMPUS &amp; STUDENT LIFE</p>
+				<p class="hero-kicker gsap-hero-item">PETA DIGITAL GEDUNG A10</p>
 
 				<div class="hero-bracket-tag gsap-hero-item">
 					<svg class="bracket-svg" viewBox="0 0 280 38" preserveAspectRatio="none" aria-hidden="true">
@@ -442,8 +442,7 @@
 				</div>
 
 				<p class="hero-lead gsap-hero-item">
-					Jelajahi Gedung A10 secara 3D bersama karakter Chibi, pantau kelas real-time, dan
-					gunakan asisten suara interaktif Bahasa Indonesia.
+					Jelajahi Gedung A10 secara 3D, pantau ruang kosong, dan kelola jadwal kelas lebih cepat.
 				</p>
 
 				<div class="hero-cta-row gsap-hero-item">
@@ -473,12 +472,12 @@
 
 			<!-- Right HUD Column (backdrop stays transparent to drag/rotate 3D below) -->
 			<div class="hero-diorama-wrap gsap-hero-item">
-				<aside class="telemetry-hud" aria-label="Telemetri langsung Gedung A10">
-					<h2 class="telemetry-hud__title font-mono">LIVE CAMPUS TELEMETRY</h2>
+				<aside class="telemetry-hud" aria-label="Status langsung Gedung A10">
+					<h2 class="telemetry-hud__title font-mono">STATUS GEDUNG A10</h2>
 					<ul class="telemetry-hud__list">
 						<li>
 							<span class="tel-dot tel-dot--open" aria-hidden="true"></span>
-							<span class="font-mono">{openCount} KELAS KOSONG (LIVE)</span>
+							<span class="font-mono">{openCount} RUANG KOSONG</span>
 							<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
 								<rect x="3" y="4" width="14" height="11" rx="1.5" />
 								<path d="M7 18h6M10 15v3" />
@@ -545,7 +544,7 @@
 				</div>
 
 				<div class="dock-telemetry-rail font-mono">
-					<span><i class="tel-dot tel-dot--open" aria-hidden="true"></i> {openCount} KELAS KOSONG (LIVE)</span>
+					<span><i class="tel-dot tel-dot--open" aria-hidden="true"></i> {openCount} RUANG KOSONG</span>
 					<span><i class="tel-dot tel-dot--busy" aria-hidden="true"></i> {activeCheckinCount} MAHASISWA ONLINE</span>
 					<span><i class="tel-dot tel-dot--a11y" aria-hidden="true"></i> {accessibleRooms.length} AKSES RAMAH DISABILITAS</span>
 					{#if avatarInsideRoom}
@@ -576,7 +575,7 @@
 					<span>AKSESIBILITAS</span>
 				</button>
 				<div class="orbit-hint font-mono">
-					ORBIT 360° · ZOOM · WASD KONTROL
+					Seret putar · Gulir zoom · WASD jalan
 				</div>
 			</div>
 		</div>
@@ -598,20 +597,15 @@
 				<div class="section-head">
 					<div>
 						<h2 id="rated-heading">Rekomendasi Ruang Berdasarkan Ulasan Fasilitas</h2>
-						<p class="section-sub">
-							Peringkat dihitung otomatis dari penilaian kondisi AC, proyektor, dan kenyamanan ruang
-							setelah sesi kuliah selesai.
-						</p>
 					</div>
 					<a href="/studio" class="text-link">Beri Ulasan di Peta A10</a>
 				</div>
 
 				{#if (data.topRatedRooms ?? []).length === 0}
 					<div class="empty-panel">
-						<p class="empty-panel__title">Belum ada ulasan fasilitas yang tercatat saat ini.</p>
+						<p class="empty-panel__title">Belum ada ulasan fasilitas.</p>
 						<p class="empty-panel__desc">
-							Setelah selesai menggunakan kelas atau laboratorium, buka ruang terkait di Peta A10 lalu
-							kirim penilaian AC dan proyektor untuk memperoleh +15 XP.
+							Buka ruang di Peta A10 untuk menulis ulasan kondisi fasilitas.
 						</p>
 						<a href="/studio" class="btn btn-outline btn-sm">Pilih Ruang untuk Diulas</a>
 					</div>
@@ -654,8 +648,7 @@
 			<aside class="a11y-spec gsap-reveal-band" aria-labelledby="a11y-heading">
 				<h2 id="a11y-heading">Aksesibilitas &amp; Sewa Auditorium</h2>
 				<p class="section-sub">
-					Ruang ramah pengguna kursi roda terhubung dengan jalur landai Lantai 1 dan lift utama menuju
-					Auditorium Gedung A10.
+					Ruang dengan jalur landai Lantai 1 dan akses lift menuju Auditorium.
 				</p>
 
 				<ul class="spec-list">
@@ -693,9 +686,6 @@
 				<div class="section-head">
 					<div>
 						<h2 id="schedule-heading">Agenda &amp; Peminjaman Ruang Terdekat</h2>
-						<p class="section-sub">
-							Jadwal otomatis dicek agar dua kelas tidak pernah menempati jam yang sama.
-						</p>
 					</div>
 					<a href="/booking" class="text-link">Lihat Semua Jadwal</a>
 				</div>

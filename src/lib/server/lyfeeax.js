@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { sql } from './db.js';
+import { isFacilityAdminRole } from '#lib/roles.js';
 
 /**
  * Award XP atomically so leaderboard totals always match riwayat_xp history.
@@ -27,7 +28,7 @@ export async function tambahXp(id_pengguna, aksi, poin) {
  * @param {string | null} [currentRole]
  */
 export async function getCampusSnapshot(currentUserId = null, currentRole = null) {
-	const isManager = currentRole === 'admin' || currentRole === 'dosen';
+	const isFacilityAdmin = isFacilityAdminRole(currentRole);
 
 	const [
 		rooms,
@@ -166,7 +167,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 			ORDER BY COALESCE(xp, 0) DESC, id_pengguna ASC
 			LIMIT 10
 		`,
-		isManager
+		isFacilityAdmin
 			? sql`
 				SELECT
 					t.id_transaksi,
@@ -212,7 +213,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 					LIMIT 15
 				`
 				: Promise.resolve([]),
-		isManager
+		isFacilityAdmin
 			? sql`
 				SELECT
 					uf.id_ulasan,
@@ -524,7 +525,7 @@ export async function buatSewaSandbox({
  * @param {{ kode_invoice: string, id_pengguna: number, peran: string }} input
  */
 export async function bayarInvoiceSandbox({ kode_invoice, id_pengguna, peran }) {
-	const isManager = peran === 'admin' || peran === 'dosen';
+	const isFacilityAdmin = isFacilityAdminRole(peran);
 	const [inv] = await sql`
 		SELECT id_transaksi, id_peminjaman, id_penyewa, status_bayar
 		FROM transaksi_sewa
@@ -534,7 +535,7 @@ export async function bayarInvoiceSandbox({ kode_invoice, id_pengguna, peran }) 
 	if (!inv) {
 		throw new Error('Invoice tidak ditemukan.');
 	}
-	if (!isManager && inv.id_penyewa !== id_pengguna) {
+	if (!isFacilityAdmin && inv.id_penyewa !== id_pengguna) {
 		throw new Error('Anda tidak berhak memproses invoice ini.');
 	}
 	if (inv.status_bayar === 'lunas') {
