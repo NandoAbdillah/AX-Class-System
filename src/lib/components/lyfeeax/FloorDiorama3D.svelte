@@ -170,13 +170,15 @@
 	let needsRender = true;
 	let shadowNeedsUpdate = true;
 	let readyNotified = false;
-	let lastPinKey = '';
+	let lastRoomPinKey = '';
+	let lastBubblePinKey = '';
+	let lastStairPinKey = '';
 
 	function requestRender(withShadow = false): void {
 		if (withShadow) shadowNeedsUpdate = true;
 		needsRender = true;
 		if (!disposed && webglReady && rafId === 0) {
-			lastTime = performance.now();
+			lastTime = performance.now() - 16.67;
 			rafId = requestAnimationFrame(tick);
 		}
 	}
@@ -1037,7 +1039,7 @@
 			walkTargetRing.position.set(tx, 0.275, tz);
 			walkTargetRing.visible = true;
 		}
-		requestRender(true);
+		requestRender(false);
 	}
 
 	export function focusOnRoomCode(kode: string, moveCamera = false): void {
@@ -1081,7 +1083,9 @@
 			avatarPos = { x: avatarPos.x, z: nextZ };
 		}
 		avatarWaypoints = [];
-		requestRender(true);
+		if (rafId === 0) {
+			requestRender(false);
+		}
 	}
 
 	function tick(now: number): void {
@@ -1222,7 +1226,7 @@
 		);
 		camera.lookAt(currentLook.x, currentLook.y, currentLook.z);
 
-		if (shadowNeedsUpdate || isWalking) {
+		if (shadowNeedsUpdate) {
 			renderer.shadowMap.needsUpdate = true;
 			shadowNeedsUpdate = false;
 		}
@@ -1262,7 +1266,7 @@
 
 		const specs = getFloorRoomsSpec(activeFloor);
 		const nextRoomPins: ProjectedRoomPin[] = [];
-		let keyParts = `${activeFloor}|${selectedRoomId ?? ''}|${hoveredRoomCode ?? ''}|${accessibilityMode ? 1 : 0}|`;
+		let roomKey = `${activeFloor}|${selectedRoomId ?? ''}|${hoveredRoomCode ?? ''}|${accessibilityMode ? 1 : 0}|`;
 		for (const spec of specs) {
 			projVec.set(spec.bounds.x, spec.furniture === 'auditorium' ? 2.1 : 1.75, spec.bounds.z);
 			projVec.project(camera);
@@ -1273,7 +1277,7 @@
 			const isVis = visible && px > 32 && px < viewW - 32 && py > 22 && py < viewH - 22;
 			const status = dbRoom?.status_ruang ?? 'kosong';
 			const occCount = dbRoom?.occupants?.length ?? 0;
-			keyParts += `${spec.kode_ruang}:${px.toFixed(1)},${py.toFixed(1)},${isVis ? 1 : 0},${status},${occCount};`;
+			roomKey += `${spec.kode_ruang}:${px.toFixed(1)},${py.toFixed(1)},${isVis ? 1 : 0},${status},${occCount};`;
 			nextRoomPins.push({
 				kode: spec.kode_ruang,
 				nama: spec.nama_ruang,
@@ -1288,6 +1292,7 @@
 		}
 
 		const nextBubbles: ProjectedBubblePin[] = [];
+		let bubbleKey = '';
 		// Player avatar overhead pill (placed clearly above sprite head)
 		projVec.set(avatarPos.x, 2.55, avatarPos.z);
 		projVec.project(camera);
@@ -1296,7 +1301,7 @@
 		const bx = (projVec.x * 0.5 + 0.5) * viewW;
 		const by = (-projVec.y * 0.5 + 0.5) * viewH;
 		const msg = currentAvatarRoomCode ? `Di ${currentAvatarRoomCode}` : floorLabel;
-		keyParts += `|B:${bx.toFixed(1)},${by.toFixed(1)},${pVis ? 1 : 0},${msg}`;
+		bubbleKey += `B:${bx.toFixed(1)},${by.toFixed(1)},${pVis ? 1 : 0},${msg}`;
 		nextBubbles.push({
 			id: 'self-avatar',
 			name: 'Anda',
@@ -1313,7 +1318,7 @@
 			const oVis = projVec.z > -1 && projVec.z < 1;
 			const ox = (projVec.x * 0.5 + 0.5) * viewW;
 			const oy = (-projVec.y * 0.5 + 0.5) * viewH;
-			keyParts += `;${occ.id}:${ox.toFixed(1)},${oy.toFixed(1)},${oVis ? 1 : 0}`;
+			bubbleKey += `;${occ.id}:${ox.toFixed(1)},${oy.toFixed(1)},${oVis ? 1 : 0}`;
 			nextBubbles.push({
 				id: occ.id,
 				name: occ.name,
@@ -1330,6 +1335,7 @@
 			{ id: 'south', label: 'Tangga Selatan', x: BUILDING_FOOTPRINT.southStair.x, z: BUILDING_FOOTPRINT.southStair.z }
 		];
 		const nextStairPins = [];
+		let stairKey = '';
 		for (const st of stairDefs) {
 			projVec.set(st.x, 1.5, st.z);
 			projVec.project(camera);
@@ -1337,7 +1343,7 @@
 			const sx = (projVec.x * 0.5 + 0.5) * viewW;
 			const sy = (-projVec.y * 0.5 + 0.5) * viewH;
 			const vis = sVis && sx > -40 && sx < viewW + 40 && sy > -20 && sy < viewH + 20;
-			keyParts += `|S:${st.id}:${sx.toFixed(1)},${sy.toFixed(1)},${vis ? 1 : 0}`;
+			stairKey += `${st.id}:${sx.toFixed(1)},${sy.toFixed(1)},${vis ? 1 : 0};`;
 			nextStairPins.push({
 				id: st.id,
 				label: st.label,
@@ -1347,11 +1353,18 @@
 			});
 		}
 
-		if (keyParts === lastPinKey) return;
-		lastPinKey = keyParts;
-		roomPins = nextRoomPins;
-		bubblePins = nextBubbles;
-		stairPins = nextStairPins;
+		if (roomKey !== lastRoomPinKey) {
+			lastRoomPinKey = roomKey;
+			roomPins = nextRoomPins;
+		}
+		if (bubbleKey !== lastBubblePinKey) {
+			lastBubblePinKey = bubbleKey;
+			bubblePins = nextBubbles;
+		}
+		if (stairKey !== lastStairPinKey) {
+			lastStairPinKey = stairKey;
+			stairPins = nextStairPins;
+		}
 	}
 
 	function handlePointerDown(event: PointerEvent): void {
@@ -1478,8 +1491,9 @@
 			)
 		) {
 			if (event.code.startsWith('Arrow')) event.preventDefault();
+			if (keysDown.has(event.code)) return;
 			keysDown.add(event.code);
-			requestRender(true);
+			requestRender(false);
 		} else if (nearStair && onfloorchange) {
 			if (event.code === 'KeyE' || event.code === 'PageUp') {
 				event.preventDefault();
@@ -1658,7 +1672,7 @@
 					aria-label="Jalan maju"
 					onpointerdown={() => {
 						touchPadDir.dz = -1;
-						requestRender(true);
+						requestRender(false);
 					}}
 					onpointerup={() => (touchPadDir.dz = 0)}
 					onpointerleave={() => (touchPadDir.dz = 0)}
@@ -1673,7 +1687,7 @@
 						aria-label="Jalan kiri"
 						onpointerdown={() => {
 							touchPadDir.dx = -1;
-							requestRender(true);
+							requestRender(false);
 						}}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
@@ -1687,7 +1701,7 @@
 						aria-label="Jalan mundur"
 						onpointerdown={() => {
 							touchPadDir.dz = 1;
-							requestRender(true);
+							requestRender(false);
 						}}
 						onpointerup={() => (touchPadDir.dz = 0)}
 						onpointerleave={() => (touchPadDir.dz = 0)}
@@ -1701,7 +1715,7 @@
 						aria-label="Jalan kanan"
 						onpointerdown={() => {
 							touchPadDir.dx = 1;
-							requestRender(true);
+							requestRender(false);
 						}}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
