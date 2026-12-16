@@ -16,8 +16,19 @@
 	let showPassword = $state(false);
 	let savingPassword = $state(false);
 
+	let showDeleteConfirm = $state(false);
+	let konfirmasiHapus = $state('');
+	let passwordHapus = $state('');
+	let deletingAccount = $state(false);
+
 	$effect(() => {
 		nama = data.profile.nama_lengkap;
+	});
+
+	$effect(() => {
+		if (form?.section === 'delete' && form?.error) {
+			showDeleteConfirm = true;
+		}
 	});
 
 	const roleText = $derived(ROLE_LABELS[data.profile.peran] ?? data.profile.peran);
@@ -185,6 +196,90 @@
 			</form>
 		</section>
 	</div>
+
+	<section id="hapus-akun" class="profile-card profile-card--danger" aria-labelledby="delete-account-title">
+		<div class="danger-head">
+			<div>
+				<h2 id="delete-account-title">Hapus Akun</h2>
+				<p class="profile-card__sub">
+					Menghapus akun akan menghapus profil, sesi login, dan seluruh riwayat peminjaman Anda secara permanen.
+				</p>
+			</div>
+			{#if data.profile.peran !== 'superadmin' && !showDeleteConfirm}
+				<button
+					type="button"
+					class="btn btn-danger-outline"
+					onclick={() => (showDeleteConfirm = true)}
+				>
+					Hapus Akun
+				</button>
+			{/if}
+		</div>
+
+		{#if data.profile.peran === 'superadmin'}
+			<p class="profile-meta-note">
+				Akun Superadmin tidak dapat dihapus sendiri untuk menjaga akses pengelolaan sistem.
+			</p>
+		{:else if showDeleteConfirm}
+			{#if form?.section === 'delete' && form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
+			{/if}
+
+			<form
+				method="POST"
+				action="?/deleteAccount"
+				class="profile-form"
+				use:enhance={() => {
+					deletingAccount = true;
+					return async ({ update }) => {
+						await update({ reset: false });
+						deletingAccount = false;
+					};
+				}}
+			>
+				<FormField
+					id="profil-konfirmasi-hapus"
+					label="Ketik HAPUS untuk konfirmasi"
+					bind:value={konfirmasiHapus}
+					placeholder="HAPUS"
+					required
+				/>
+
+				{#if data.hasPassword}
+					<FormField
+						id="profil-password-hapus"
+						label="Password Saat Ini"
+						type="password"
+						autocomplete="current-password"
+						bind:value={passwordHapus}
+						placeholder="Masukkan password Anda"
+						required
+					/>
+				{/if}
+
+				<div class="delete-actions">
+					<button
+						type="button"
+						class="btn btn-outline"
+						onclick={() => {
+							showDeleteConfirm = false;
+							konfirmasiHapus = '';
+							passwordHapus = '';
+						}}
+					>
+						Batal
+					</button>
+					<button
+						type="submit"
+						class="btn btn-danger"
+						disabled={deletingAccount || konfirmasiHapus.trim().toUpperCase() !== 'HAPUS'}
+					>
+						{deletingAccount ? 'Menghapus Akun...' : 'Hapus Akun Permanen'}
+					</button>
+				</div>
+			</form>
+		{/if}
+	</section>
 </div>
 
 <style>
@@ -337,6 +432,65 @@
 		width: 100%;
 	}
 
+	.profile-card--danger {
+		border-color: color-mix(in srgb, var(--state-danger, #ef4444) 45%, var(--border-subtle));
+	}
+
+	.danger-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		flex-wrap: wrap;
+	}
+
+	.danger-head h2 {
+		color: var(--state-danger, #ef4444);
+	}
+
+	.btn-danger-outline {
+		min-height: 42px;
+		padding: 8px 16px;
+		border-radius: var(--radius-sm);
+		border: 1.5px solid color-mix(in srgb, var(--state-danger, #ef4444) 65%, transparent);
+		background: transparent;
+		color: var(--state-danger, #ef4444);
+		font-family: inherit;
+		font-size: 0.88rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-danger-outline:hover {
+		background-color: color-mix(in srgb, var(--state-danger, #ef4444) 14%, transparent);
+	}
+
+	.btn-danger {
+		min-height: 44px;
+		padding: 10px 18px;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--state-danger, #ef4444);
+		background-color: var(--state-danger, #ef4444);
+		color: #ffffff;
+		font-family: inherit;
+		font-size: 0.9rem;
+		font-weight: 700;
+		cursor: pointer;
+	}
+
+	.btn-danger:disabled {
+		opacity: 0.55;
+		cursor: not-allowed;
+	}
+
+	.delete-actions {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
 	@media (max-width: 768px) {
 		.profile-grid {
 			grid-template-columns: minmax(0, 1fr);
@@ -360,6 +514,12 @@
 		}
 
 		.profile-summary__back {
+			width: 100%;
+			min-height: 44px;
+		}
+
+		.btn-danger-outline,
+		.delete-actions > button {
 			width: 100%;
 			min-height: 44px;
 		}

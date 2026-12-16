@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import { createIndonesianTts, type TtsStatus } from '#lib/voice/indonesianTts.ts';
 
@@ -11,6 +13,7 @@
 		highContrast: boolean;
 		monochrome: boolean;
 		saturation: 'normal' | 'low' | 'high';
+		colorBlind: 'none' | 'protanopia' | 'deuteranopia' | 'tritanopia';
 		highlightLinks: boolean;
 		highlightHeadings: boolean;
 		bigCursor: boolean;
@@ -18,6 +21,10 @@
 		stopMotion: boolean;
 		readingGuide: boolean;
 		readingMask: boolean;
+		readOnFocus: boolean;
+		speechRate: 0.85 | 1 | 1.25;
+		largeTargets: boolean;
+		strongFocus: boolean;
 	}
 
 	const DEFAULT_SETTINGS: A11ySettings = {
@@ -28,13 +35,18 @@
 		highContrast: false,
 		monochrome: false,
 		saturation: 'normal',
+		colorBlind: 'none',
 		highlightLinks: false,
 		highlightHeadings: false,
 		bigCursor: false,
 		hideImages: false,
 		stopMotion: false,
 		readingGuide: false,
-		readingMask: false
+		readingMask: false,
+		readOnFocus: false,
+		speechRate: 1,
+		largeTargets: false,
+		strongFocus: false
 	};
 
 	const STORAGE_KEY = 'lyfeeax-a11y-v1';
@@ -44,7 +56,10 @@
 	let guideY = $state(280);
 	let readerStatus = $state<TtsStatus>('idle');
 	let readerError = $state('');
+	let liveAnnouncement = $state('');
 	let drawerEl = $state<HTMLElement | null>(null);
+	let lastSpokenText = '';
+	let lastSpokenAt = 0;
 
 	const readerTts = createIndonesianTts();
 
@@ -57,6 +72,7 @@
 		if (settings.highContrast) count++;
 		if (settings.monochrome) count++;
 		if (settings.saturation !== 'normal') count++;
+		if (settings.colorBlind !== 'none') count++;
 		if (settings.highlightLinks) count++;
 		if (settings.highlightHeadings) count++;
 		if (settings.bigCursor) count++;
@@ -64,8 +80,72 @@
 		if (settings.stopMotion) count++;
 		if (settings.readingGuide) count++;
 		if (settings.readingMask) count++;
+		if (settings.readOnFocus) count++;
+		if (settings.largeTargets) count++;
+		if (settings.strongFocus) count++;
 		return count;
 	});
+
+	function speakInstant(text: string) {
+		const clean = text.replace(/\s+/g, ' ').trim();
+		if (!clean) return;
+		liveAnnouncement = clean;
+		if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+		try {
+			window.speechSynthesis.cancel();
+			const utt = new SpeechSynthesisUtterance(clean.slice(0, 260));
+			utt.lang = 'id-ID';
+			utt.rate = settings.speechRate;
+			window.speechSynthesis.speak(utt);
+		} catch {
+			// Ignore synthesis failures in restricted browsers.
+		}
+	}
+
+	function describeInteractiveElement(el: HTMLElement): string {
+		const ariaLabel = el.getAttribute('aria-label');
+		const labelledBy = el.getAttribute('aria-labelledby');
+		let labelText = ariaLabel || '';
+		if (!labelText && labelledBy) {
+			labelText = document.getElementById(labelledBy)?.textContent || '';
+		}
+		if (!labelText && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) {
+			const id = el.id;
+			if (id) {
+				labelText = document.querySelector(`label[for="${CSS.escape(id)}"]`)?.textContent || '';
+			}
+			if (!labelText) labelText = (el instanceof HTMLSelectElement ? '' : el.placeholder) || el.name || '';
+			const val = el instanceof HTMLSelectElement
+				? el.options[el.selectedIndex]?.text || ''
+				: el.type === 'password'
+					? 'kolom kata sandi'
+					: el.value;
+			if (val) labelText = `${labelText}, ${val}`;
+		}
+		if (!labelText) {
+			labelText = el.innerText || el.textContent || el.getAttribute('title') || '';
+		}
+		const pressed = el.getAttribute('aria-pressed');
+		const stateText = pressed === 'true' ? ', aktif' : pressed === 'false' ? ', nonaktif' : '';
+		return `${labelText.replace(/\s+/g, ' ').trim()}${stateText}`.trim();
+	}
+
+	function handleFocusOrClick(event: Event) {
+		if (!settings.readOnFocus) return;
+		const target = event.target;
+		if (!(target instanceof HTMLElement)) return;
+		const interactive = target.closest<HTMLElement>(
+			'button, a[href], input, select, textarea, [role="tab"], [role="menuitem"], h1, h2, h3'
+		);
+		if (!interactive) return;
+		const text = describeInteractiveElement(interactive);
+		if (!text) return;
+		const now = Date.now();
+		if (text === lastSpokenText && now - lastSpokenAt < 450) return;
+		lastSpokenText = text;
+		lastSpokenAt = now;
+		speakInstant(text);
+	}
 
 	function syncHtmlAttributes(s: A11ySettings) {
 		if (typeof document === 'undefined') return;
@@ -82,11 +162,14 @@
 		setAttr('data-a11y-contrast', s.highContrast);
 		setAttr('data-a11y-monochrome', s.monochrome);
 		setAttr('data-a11y-saturation', s.saturation !== 'normal', s.saturation);
+		setAttr('data-a11y-colorblind', s.colorBlind !== 'none', s.colorBlind);
 		setAttr('data-a11y-links', s.highlightLinks);
 		setAttr('data-a11y-headings', s.highlightHeadings);
 		setAttr('data-a11y-cursor', s.bigCursor);
 		setAttr('data-a11y-hide-images', s.hideImages);
 		setAttr('data-a11y-stop-motion', s.stopMotion);
+		setAttr('data-a11y-large-targets', s.largeTargets);
+		setAttr('data-a11y-strong-focus', s.strongFocus);
 
 		campusUi.a11yStopMotion = s.stopMotion;
 	}
@@ -100,30 +183,41 @@
 		}
 	}
 
-	function updateSettings(patch: Partial<A11ySettings>) {
+	function updateSettings(patch: Partial<A11ySettings>, announceText?: string) {
 		settings = { ...settings, ...patch };
 		syncHtmlAttributes(settings);
 		saveSettings(settings);
+		if (announceText) {
+			liveAnnouncement = announceText;
+			if (settings.readOnFocus) speakInstant(announceText);
+		}
 	}
 
 	function resetAll() {
 		readerTts.stop();
+		if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+			window.speechSynthesis.cancel();
+		}
 		readerStatus = 'idle';
 		readerError = '';
 		settings = { ...DEFAULT_SETTINGS };
 		syncHtmlAttributes(settings);
 		saveSettings(settings);
+		liveAnnouncement = 'Semua pengaturan aksesibilitas diatur ulang.';
 	}
 
-	function applyProfile(profile: 'dyslexia' | 'low-vision' | 'motion' | 'focus') {
-		if (profile === 'dyslexia') {
-			const next = !settings.dyslexiaFont;
-			updateSettings({
-				dyslexiaFont: next,
-				letterSpacing: next ? 'wide' : 'normal',
-				lineHeight: next ? 'relaxed' : 'normal',
-				readingGuide: next
-			});
+	function applyProfile(profile: 'blind' | 'low-vision' | 'motor' | 'dyslexia' | 'motion' | 'focus') {
+		if (profile === 'blind') {
+			const next = !settings.readOnFocus;
+			updateSettings(
+				{
+					readOnFocus: next,
+					strongFocus: next,
+					highlightHeadings: next
+				},
+				next ? 'Mode tunanetra dan suara aktif.' : 'Mode tunanetra dan suara dimatikan.'
+			);
+			if (next) speakInstant('Mode tunanetra dan suara aktif. Gunakan Tab atau sentuh tombol untuk mendengarkan keterangan.');
 			return;
 		}
 		if (profile === 'low-vision') {
@@ -136,8 +230,31 @@
 			});
 			return;
 		}
+		if (profile === 'motor') {
+			const next = !settings.largeTargets;
+			updateSettings({
+				largeTargets: next,
+				strongFocus: next,
+				stopMotion: next
+			});
+			return;
+		}
+		if (profile === 'dyslexia') {
+			const next = !settings.dyslexiaFont;
+			updateSettings({
+				dyslexiaFont: next,
+				letterSpacing: next ? 'wide' : 'normal',
+				lineHeight: next ? 'relaxed' : 'normal',
+				readingGuide: next
+			});
+			return;
+		}
 		if (profile === 'motion') {
-			updateSettings({ stopMotion: !settings.stopMotion });
+			const next = !settings.stopMotion;
+			updateSettings({
+				stopMotion: next,
+				saturation: next ? 'low' : 'normal'
+			});
 			return;
 		}
 		const next = !settings.readingMask;
@@ -162,6 +279,16 @@
 	function handleKeydown(event: KeyboardEvent) {
 		if (event.key === 'Escape' && campusUi.a11yPanelOpen) {
 			campusUi.a11yPanelOpen = false;
+			return;
+		}
+		if (event.altKey && (event.key === 'a' || event.key === 'A')) {
+			event.preventDefault();
+			campusUi.a11yPanelOpen = !campusUi.a11yPanelOpen;
+			return;
+		}
+		if (event.altKey && (event.key === 'r' || event.key === 'R')) {
+			event.preventDefault();
+			readMainPageAloud();
 		}
 	}
 
@@ -170,14 +297,24 @@
 		readerError = '';
 		if (readerStatus === 'speaking' || readerStatus === 'synthesizing' || readerStatus === 'loading-model') {
 			readerTts.stop();
+			if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+				window.speechSynthesis.cancel();
+			}
 			readerStatus = 'idle';
 			return;
 		}
 
 		const main = document.querySelector('main');
-		const heading = main?.querySelector('h1')?.textContent?.trim() || 'LyfeeAX Gedung A10 UNESA';
-		const lead = main?.querySelector('p')?.textContent?.trim() || '';
-		const summary = `${heading}. ${lead}`.slice(0, 420);
+		const nodes = main?.querySelectorAll('h1, h2, [role="alert"], [role="status"], p, li') ?? [];
+		const parts: string[] = [];
+		for (const node of nodes) {
+			const text = node.textContent?.replace(/\s+/g, ' ').trim();
+			if (!text || text.length < 3 || parts.includes(text)) continue;
+			parts.push(text);
+			if (parts.join('. ').length >= 1200) break;
+		}
+		const summary = (parts.join('. ') || 'LyfeeAX Gedung A10 Teknik Informatika UNESA.').slice(0, 1400);
+		liveAnnouncement = 'Membacakan ringkasan halaman.';
 
 		void readerTts.speak(summary, {
 			voiceGender: campusUi.assistantVoiceGender,
@@ -185,12 +322,26 @@
 			onStateChange(next, detail) {
 				readerStatus = next;
 				if (next === 'error') {
+					if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+						speakInstant(summary);
+						readerStatus = 'idle';
+						return;
+					}
 					readerError = detail === 'AUTOPLAY_BLOCKED'
 						? 'Klik sekali lagi untuk memutar pembacaan halaman.'
 						: 'Pembacaan suara tidak tersedia saat ini.';
 				}
 			}
 		});
+	}
+
+	async function highlightWheelchairRoute() {
+		campusUi.a11yPanelOpen = false;
+		if (!page.url.pathname.startsWith('/studio')) {
+			await goto('/studio');
+		}
+		campusUi.dispatchAction({ type: 'toggle_a11y', enabled: true });
+		liveAnnouncement = 'Jalur ramah kursi roda Gedung A10 disorot.';
 	}
 
 	onMount(() => {
@@ -214,10 +365,35 @@
 
 	onDestroy(() => {
 		readerTts.stop();
+		if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+			window.speechSynthesis.cancel();
+		}
 	});
 </script>
 
-<svelte:window onpointermove={handlePointerMove} onkeydown={handleKeydown} />
+<svelte:window
+	onpointermove={handlePointerMove}
+	onkeydown={handleKeydown}
+	onfocusin={handleFocusOrClick}
+	onclick={handleFocusOrClick}
+/>
+
+<!-- Color-blindness SVG filters -->
+<svg class="a11y-svg-defs" aria-hidden="true" width="0" height="0">
+	<defs>
+		<filter id="a11y-protanopia">
+			<feColorMatrix type="matrix" values="0.567 0.433 0 0 0  0.558 0.442 0 0 0  0 0.242 0.758 0 0  0 0 0 1 0" />
+		</filter>
+		<filter id="a11y-deuteranopia">
+			<feColorMatrix type="matrix" values="0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0" />
+		</filter>
+		<filter id="a11y-tritanopia">
+			<feColorMatrix type="matrix" values="0.95 0.05 0 0 0  0 0.433 0.567 0 0  0 0.475 0.525 0 0  0 0 0 1 0" />
+		</filter>
+	</defs>
+</svg>
+
+<div class="sr-only" aria-live="polite" aria-atomic="true">{liveAnnouncement}</div>
 
 {#if settings.readingMask}
 	<div class="a11y-mask" aria-hidden="true">
@@ -253,7 +429,7 @@
 			<div>
 				<h2 id="a11y-suite-title" class="font-display">Pengaturan Aksesibilitas</h2>
 				<p class="a11y-sub">
-					Sesuaikan tampilan, panduan baca, dan pembaca halaman di LyfeeAX.
+					Alat bantu penglihatan, pendengaran, motorik, dan navigasi keyboard (Alt+A / Alt+R).
 				</p>
 			</div>
 			<div class="a11y-head-actions">
@@ -272,16 +448,16 @@
 
 		<div class="a11y-body">
 			<section class="a11y-group" aria-label="Profil aksesibilitas cepat">
-				<h3 class="a11y-group__title">Profil Cepat</h3>
+				<h3 class="a11y-group__title">Profil Kebutuhan</h3>
 				<div class="a11y-grid-2">
 					<button
 						type="button"
 						class="a11y-tile"
-						aria-pressed={settings.dyslexiaFont}
-						onclick={() => applyProfile('dyslexia')}
+						aria-pressed={settings.readOnFocus}
+						onclick={() => applyProfile('blind')}
 					>
-						<strong>Ramah Disleksia</strong>
-						<span>Font jelas, spasi lebar, garis baca</span>
+						<strong>Tunanetra / Suara</strong>
+						<span>Baca otomatis saat fokus &amp; sorot judul</span>
 					</button>
 					<button
 						type="button"
@@ -295,11 +471,29 @@
 					<button
 						type="button"
 						class="a11y-tile"
+						aria-pressed={settings.largeTargets}
+						onclick={() => applyProfile('motor')}
+					>
+						<strong>Motorik / Keyboard</strong>
+						<span>Tombol besar 48px, fokus tebal</span>
+					</button>
+					<button
+						type="button"
+						class="a11y-tile"
+						aria-pressed={settings.dyslexiaFont}
+						onclick={() => applyProfile('dyslexia')}
+					>
+						<strong>Ramah Disleksia</strong>
+						<span>Font jelas, spasi lebar, garis baca</span>
+					</button>
+					<button
+						type="button"
+						class="a11y-tile"
 						aria-pressed={settings.stopMotion}
 						onclick={() => applyProfile('motion')}
 					>
 						<strong>Sensitif Gerak</strong>
-						<span>Hentikan animasi & transisi halaman</span>
+						<span>Hentikan animasi &amp; redupkan warna</span>
 					</button>
 					<button
 						type="button"
@@ -308,13 +502,13 @@
 						onclick={() => applyProfile('focus')}
 					>
 						<strong>Fokus Baca</strong>
-						<span>Masker fokus & sorotan judul</span>
+						<span>Masker baca &amp; sorotan judul</span>
 					</button>
 				</div>
 			</section>
 
-			<section class="a11y-group" aria-label="Pembaca layar dan teks">
-				<h3 class="a11y-group__title">Suara &amp; Tipografi</h3>
+			<section class="a11y-group" aria-label="Pembaca layar dan motorik">
+				<h3 class="a11y-group__title">Suara &amp; Navigasi Difabel</h3>
 				<div class="a11y-voice-row">
 					<button
 						type="button"
@@ -322,14 +516,74 @@
 						onclick={readMainPageAloud}
 					>
 						{readerStatus === 'speaking' || readerStatus === 'synthesizing' || readerStatus === 'loading-model'
-							? 'Hentikan Pembaca Halaman'
-							: 'Bacakan Halaman'}
+							? 'Hentikan Pembaca Halaman (Alt+R)'
+							: 'Bacakan Seluruh Halaman (Alt+R)'}
 					</button>
 					{#if readerError}
 						<p class="a11y-err" role="alert">{readerError}</p>
 					{/if}
 				</div>
 
+				<div class="a11y-segmented" role="group" aria-label="Kecepatan suara pembaca">
+					<span class="a11y-seg-label">Kecepatan Suara:</span>
+					{#each [
+						[0.85, 'Lambat'],
+						[1, 'Normal'],
+						[1.25, 'Cepat']
+					] as [val, label] (val)}
+						<button
+							type="button"
+							class="a11y-pill"
+							aria-pressed={settings.speechRate === val}
+							onclick={() => updateSettings({ speechRate: val as A11ySettings['speechRate'] })}
+						>
+							{label}
+						</button>
+					{/each}
+				</div>
+
+				<div class="a11y-grid-2">
+					<button
+						type="button"
+						class="a11y-toggle-btn"
+						aria-pressed={settings.readOnFocus}
+						onclick={() =>
+							updateSettings(
+								{ readOnFocus: !settings.readOnFocus },
+								!settings.readOnFocus ? 'Baca saat fokus diaktifkan.' : 'Baca saat fokus dimatikan.'
+							)}
+					>
+						Baca Saat Fokus/Klik
+					</button>
+					<button
+						type="button"
+						class="a11y-toggle-btn"
+						aria-pressed={settings.largeTargets}
+						onclick={() => updateSettings({ largeTargets: !settings.largeTargets })}
+					>
+						Target Tombol Besar
+					</button>
+					<button
+						type="button"
+						class="a11y-toggle-btn"
+						aria-pressed={settings.strongFocus}
+						onclick={() => updateSettings({ strongFocus: !settings.strongFocus })}
+					>
+						Fokus Keyboard Tebal
+					</button>
+					<button
+						type="button"
+						class="a11y-toggle-btn"
+						aria-pressed={settings.bigCursor}
+						onclick={() => updateSettings({ bigCursor: !settings.bigCursor })}
+					>
+						Kursor Besar
+					</button>
+				</div>
+			</section>
+
+			<section class="a11y-group" aria-label="Tipografi dan teks">
+				<h3 class="a11y-group__title">Teks &amp; Keterbacaan</h3>
 				<div class="a11y-stepper">
 					<span class="a11y-stepper__label">Ukuran Teks ({settings.scale}%)</span>
 					<div class="a11y-stepper__btns">
@@ -410,7 +664,26 @@
 			</section>
 
 			<section class="a11y-group" aria-label="Pengaturan warna dan alat bantu visual">
-				<h3 class="a11y-group__title">Warna &amp; Alat Bantu Visual</h3>
+				<h3 class="a11y-group__title">Warna &amp; Buta Warna</h3>
+				<div class="a11y-segmented" role="group" aria-label="Filter buta warna">
+					<span class="a11y-seg-label">Filter Warna:</span>
+					{#each [
+						['none', 'Normal'],
+						['protanopia', 'Merah'],
+						['deuteranopia', 'Hijau'],
+						['tritanopia', 'Biru']
+					] as [val, label] (val)}
+						<button
+							type="button"
+							class="a11y-pill"
+							aria-pressed={settings.colorBlind === val}
+							onclick={() => updateSettings({ colorBlind: val as A11ySettings['colorBlind'] })}
+						>
+							{label}
+						</button>
+					{/each}
+				</div>
+
 				<div class="a11y-segmented" role="group" aria-label="Saturasi warna">
 					<span class="a11y-seg-label">Saturasi:</span>
 					{#each [
@@ -465,18 +738,18 @@
 					<button
 						type="button"
 						class="a11y-toggle-btn"
-						aria-pressed={settings.bigCursor}
-						onclick={() => updateSettings({ bigCursor: !settings.bigCursor })}
-					>
-						Kursor Besar
-					</button>
-					<button
-						type="button"
-						class="a11y-toggle-btn"
 						aria-pressed={settings.hideImages}
 						onclick={() => updateSettings({ hideImages: !settings.hideImages })}
 					>
 						Redupkan Gambar
+					</button>
+					<button
+						type="button"
+						class="a11y-toggle-btn"
+						aria-pressed={settings.stopMotion}
+						onclick={() => updateSettings({ stopMotion: !settings.stopMotion })}
+					>
+						Hentikan Animasi
 					</button>
 				</div>
 			</section>
@@ -494,7 +767,7 @@
 			<button
 				type="button"
 				class="btn btn-primary btn-sm"
-				onclick={() => campusUi.dispatchAction({ type: 'toggle_a11y', enabled: true })}
+				onclick={highlightWheelchairRoute}
 			>
 				Sorot Jalur Kursi Roda A10
 			</button>
@@ -503,6 +776,13 @@
 {/if}
 
 <style>
+	.a11y-svg-defs {
+		position: absolute;
+		width: 0;
+		height: 0;
+		pointer-events: none;
+	}
+
 	.a11y-guide {
 		position: fixed;
 		left: 0;

@@ -149,3 +149,20 @@ export async function tandaiWalkthroughSelesai(id_pengguna, pageKey = 'home') {
 	`;
 	return row ?? null;
 }
+
+/** @param {number} id_pengguna */
+export async function hapusAkunPengguna(id_pengguna) {
+	const deleted = await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		await q`DELETE FROM persetujuan WHERE id_penyetuju = ${id_pengguna}`;
+		await q`UPDATE kelas_matkul SET id_dosen = NULL WHERE id_dosen = ${id_pengguna}`;
+		const [row] = await q`
+			DELETE FROM pengguna
+			WHERE id_pengguna = ${id_pengguna}
+			RETURNING id_pengguna, email
+		`;
+		return row ?? null;
+	});
+
+	return deleted;
+}

@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import {
 	ambilAuthPengguna,
 	COOKIE_SESI,
+	hapusAkunPengguna,
 	hashPassword,
 	ubahNamaPengguna,
 	ubahPasswordPengguna,
@@ -128,5 +129,56 @@ export const actions = {
 				error: 'Gagal memperbarui password saat ini. Silakan coba lagi.'
 			});
 		}
+	},
+
+	deleteAccount: async ({ request, locals, cookies }) => {
+		if (!locals.user) {
+			return fail(401, { section: 'delete', error: 'Silakan masuk terlebih dahulu.' });
+		}
+
+		const account = await ambilAuthPengguna(locals.user.id_pengguna);
+		if (!account) {
+			return fail(404, { section: 'delete', error: 'Akun tidak ditemukan.' });
+		}
+
+		if (account.peran === 'superadmin') {
+			return fail(400, {
+				section: 'delete',
+				error: 'Akun Superadmin tidak dapat dihapus sendiri demi menjaga akses sistem.'
+			});
+		}
+
+		const formData = await request.formData();
+		const konfirmasi = String(formData.get('profil-konfirmasi-hapus') ?? '')
+			.trim()
+			.toUpperCase();
+		const passwordSaatIni = String(formData.get('profil-password-hapus') ?? '');
+
+		if (konfirmasi !== 'HAPUS') {
+			return fail(400, {
+				section: 'delete',
+				error: 'Ketik kata HAPUS dengan benar untuk mengonfirmasi penghapusan akun.'
+			});
+		}
+
+		if (account.password_hash && !verifyPassword(passwordSaatIni, account.password_hash)) {
+			return fail(400, {
+				section: 'delete',
+				error: 'Password saat ini tidak sesuai.'
+			});
+		}
+
+		try {
+			await hapusAkunPengguna(locals.user.id_pengguna);
+		} catch (err) {
+			console.error('Gagal menghapus akun pengguna:', err);
+			return fail(500, {
+				section: 'delete',
+				error: 'Gagal menghapus akun saat ini. Silakan coba lagi.'
+			});
+		}
+
+		cookies.delete(COOKIE_SESI, { path: '/' });
+		throw redirect(303, '/login');
 	}
 };

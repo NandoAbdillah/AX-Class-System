@@ -3,10 +3,13 @@
 	import { page } from '$app/state';
 	import { ROLE_LABELS, dashboardLabelForRole, isManagerRole } from '#lib/roles.js';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
+	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 
 	let { user = null } = $props();
 	let menuOpen = $state(false);
+	let profileMenuOpen = $state(false);
 	let theme = $state('dark');
+	let profileWrapEl = $state(/** @type {HTMLElement | null} */ (null));
 
 	const baseLinks = [
 		{ href: '/', label: 'Beranda' },
@@ -32,6 +35,10 @@
 		menuOpen = false;
 	}
 
+	function closeProfileMenu() {
+		profileMenuOpen = false;
+	}
+
 	function toggleTheme() {
 		const next = theme === 'dark' ? 'light' : 'dark';
 		theme = next;
@@ -43,18 +50,29 @@
 
 	function openA11y() {
 		closeMenu();
+		closeProfileMenu();
 		campusUi.a11yPanelOpen = true;
 	}
 
 	function openWalkthrough() {
 		closeMenu();
+		closeProfileMenu();
 		campusUi.walkthroughOpen = true;
 	}
 
 	/** @param {KeyboardEvent} event */
 	function handleKeydown(event) {
-		if (event.key === 'Escape' && menuOpen) {
+		if (event.key === 'Escape') {
 			menuOpen = false;
+			profileMenuOpen = false;
+		}
+	}
+
+	/** @param {MouseEvent} event */
+	function handleWindowClick(event) {
+		if (!profileMenuOpen || !profileWrapEl) return;
+		if (event.target instanceof Node && !profileWrapEl.contains(event.target)) {
+			profileMenuOpen = false;
 		}
 	}
 
@@ -64,7 +82,7 @@
 	});
 </script>
 
-<svelte:window onkeydown={handleKeydown} />
+<svelte:window onkeydown={handleKeydown} onclick={handleWindowClick} />
 
 <header class="site-header" data-theme-active={theme}>
 	<div class="header-hud-frame" aria-hidden="true">
@@ -162,21 +180,69 @@
 			</button>
 
 			{#if user}
-				<a
-					href="/profil"
-					class="user-chip"
-					class:active={isActive('/profil')}
-					aria-current={isActive('/profil') ? 'page' : undefined}
-					data-tour="profil"
-					title="Edit profil & password"
-				>
-					<span class="user-name">{user.nama_lengkap}</span>
-					<span class="user-role">{ROLE_LABELS[user.peran] ?? user.peran}</span>
-					<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
-				</a>
-				<form method="POST" action="/login?/logout">
-					<button type="submit" class="btn btn-outline btn-sm nav-pill-cta">Keluar</button>
-				</form>
+				<div class="profile-menu-wrap" bind:this={profileWrapEl}>
+					<button
+						type="button"
+						class="avatar-trigger"
+						class:active={profileMenuOpen || isActive('/profil')}
+						data-tour="profil"
+						aria-haspopup="menu"
+						aria-expanded={profileMenuOpen}
+						aria-label={`Menu profil ${user.nama_lengkap}`}
+						title={`${user.nama_lengkap} · ${ROLE_LABELS[user.peran] ?? user.peran}`}
+						onclick={() => (profileMenuOpen = !profileMenuOpen)}
+					>
+						<ChibiMiniAvatar config={user.avatar_config ?? campusUi.avatarConfig} size={40} cropBust />
+					</button>
+
+					{#if profileMenuOpen}
+						<div class="profile-dropdown" role="menu" aria-label="Menu akun pengguna">
+							<div class="profile-dropdown__head">
+								<ChibiMiniAvatar config={user.avatar_config ?? campusUi.avatarConfig} size={44} cropBust />
+								<div class="profile-dropdown__info">
+									<strong class="profile-dropdown__name">{user.nama_lengkap}</strong>
+									<span class="profile-dropdown__email">{user.email}</span>
+									<div class="profile-dropdown__badges">
+										<span class="user-role">{ROLE_LABELS[user.peran] ?? user.peran}</span>
+										<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
+									</div>
+								</div>
+							</div>
+
+							<a
+								href="/profil"
+								class="profile-dropdown__item"
+								role="menuitem"
+								onclick={closeProfileMenu}
+							>
+								Edit Profil &amp; Password
+							</a>
+							<button
+								type="button"
+								class="profile-dropdown__item"
+								role="menuitem"
+								onclick={openWalkthrough}
+							>
+								Panduan Fitur
+							</button>
+							{#if user.peran !== 'superadmin'}
+								<a
+									href="/profil#hapus-akun"
+									class="profile-dropdown__item profile-dropdown__danger"
+									role="menuitem"
+									onclick={closeProfileMenu}
+								>
+									Hapus Akun
+								</a>
+							{/if}
+							<form method="POST" action="/login?/logout">
+								<button type="submit" class="profile-dropdown__item profile-dropdown__logout" role="menuitem">
+									Keluar
+								</button>
+							</form>
+						</div>
+					{/if}
+				</div>
 			{:else}
 				<a href="/login" class="nav-auth-ghost" data-tour="auth">Masuk</a>
 				<a href="/register" class="nav-auth-cta">Daftar</a>
@@ -227,7 +293,10 @@
 
 			{#if user}
 				<div class="mobile-user">
-					<span>{user.nama_lengkap} ({ROLE_LABELS[user.peran] ?? user.peran})</span>
+					<span class="mobile-user__identity">
+						<ChibiMiniAvatar config={user.avatar_config ?? campusUi.avatarConfig} size={34} cropBust />
+						<span>{user.nama_lengkap} ({ROLE_LABELS[user.peran] ?? user.peran})</span>
+					</span>
 					<span class="code-tag">{user.xp ?? 0} XP</span>
 				</div>
 				<a
@@ -426,12 +495,6 @@
 		transform: translateY(-1px);
 	}
 
-	.nav-pill-cta {
-		border-radius: 999px;
-		padding-left: 16px;
-		padding-right: 16px;
-	}
-
 	.theme-btn {
 		display: inline-flex;
 		align-items: center;
@@ -451,35 +514,119 @@
 		border-color: var(--border-strong);
 	}
 
-	.user-chip {
+	.profile-menu-wrap {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		min-height: 40px;
-		padding: 5px 10px;
-		border-radius: 999px;
-		background-color: var(--bg-sunken);
-		border: 1px solid var(--border-subtle);
-		color: inherit;
-		text-decoration: none;
-		font-size: 0.82rem;
+	}
+
+	.avatar-trigger {
+		width: 44px;
+		height: 44px;
+		padding: 0;
+		border-radius: 50%;
+		border: 2px solid color-mix(in srgb, var(--accent-terracotta) 55%, var(--border-strong));
+		background-color: var(--bg-surface);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		overflow: hidden;
+		cursor: pointer;
 		transition:
 			border-color 150ms ease,
-			background-color 150ms ease;
+			transform 150ms ease,
+			box-shadow 150ms ease;
 	}
 
-	.user-chip:hover,
-	.user-chip.active {
+	.avatar-trigger:hover,
+	.avatar-trigger.active {
 		border-color: var(--accent-terracotta);
-		background-color: var(--bg-elevated);
+		transform: translateY(-1px);
+		box-shadow: 0 0 0 3px var(--accent-terracotta-soft);
 	}
 
-	.user-name {
-		font-weight: 600;
-		max-width: 120px;
+	.profile-dropdown {
+		position: absolute;
+		top: calc(100% + 10px);
+		right: 0;
+		width: 276px;
+		padding: 12px;
+		border-radius: var(--radius-lg);
+		background-color: var(--bg-surface);
+		border: 1.5px solid var(--border-strong);
+		box-shadow: 0 18px 42px rgba(5, 8, 17, 0.42);
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		z-index: 90;
+	}
+
+	.profile-dropdown__head {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 4px 4px 10px;
+		border-bottom: 1px solid var(--border-subtle);
+		margin-bottom: 2px;
+	}
+
+	.profile-dropdown__info {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		min-width: 0;
+	}
+
+	.profile-dropdown__name {
+		font-size: 0.9rem;
+		line-height: 1.25;
+		color: var(--text-primary);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	.profile-dropdown__email {
+		font-size: 0.74rem;
+		color: var(--text-muted);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	.profile-dropdown__badges {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-top: 2px;
+	}
+
+	.profile-dropdown__item {
+		width: 100%;
+		min-height: 40px;
+		padding: 8px 10px;
+		border-radius: var(--radius-sm);
+		border: 0;
+		background: transparent;
+		color: var(--text-primary);
+		text-align: left;
+		text-decoration: none;
+		font-family: inherit;
+		font-size: 0.85rem;
+		font-weight: 600;
+		display: flex;
+		align-items: center;
+		cursor: pointer;
+	}
+
+	.profile-dropdown__item:hover {
+		background-color: var(--bg-sunken);
+	}
+
+	.profile-dropdown__logout,
+	.profile-dropdown__danger {
+		color: var(--state-danger, #ef4444);
 	}
 
 	.user-role {
@@ -552,9 +699,17 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: 8px;
 		padding: 8px 4px;
 		font-size: 0.88rem;
 		color: var(--text-secondary);
+	}
+
+	.mobile-user__identity {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
 	}
 
 	.mobile-auth {

@@ -212,24 +212,46 @@ html[data-a11y-dyslexia='true'] textarea {
 	word-spacing: 0.12em;
 }
 
+html[data-a11y-contrast='true'],
 html[data-a11y-contrast='high'] {
-	filter: contrast(1.22);
+	--bg-canvas: #000000;
+	--bg-surface: #0b0b0b;
+	--bg-elevated: #141414;
+	--bg-sunken: #050505;
+	--text-primary: #ffffff;
+	--text-secondary: #f3f4f6;
+	--text-muted: #e5e7eb;
+	--border-subtle: #9ca3af;
+	--border-strong: #ffffff;
+	--accent-terracotta: #ffd60a;
+	--accent-terracotta-soft: #2b2200;
+	--brand-cobalt: #38bdf8;
+	--brand-cobalt-soft: #082f49;
+	--text-on-brand: #000000;
 }
 
-html[data-a11y-monochrome='true'] {
+html[data-a11y-monochrome='true'] :is(header.site-header, main.main-content, footer) {
 	filter: grayscale(1);
 }
 
-html[data-a11y-contrast='high'][data-a11y-monochrome='true'] {
-	filter: contrast(1.22) grayscale(1);
-}
-
-html[data-a11y-saturation='low'] {
+html[data-a11y-saturation='low'] :is(header.site-header, main.main-content, footer) {
 	filter: saturate(0.45);
 }
 
-html[data-a11y-saturation='high'] {
+html[data-a11y-saturation='high'] :is(header.site-header, main.main-content, footer) {
 	filter: saturate(1.45);
+}
+
+html[data-a11y-colorblind='protanopia'] :is(header.site-header, main.main-content, footer) {
+	filter: url(#a11y-protanopia);
+}
+
+html[data-a11y-colorblind='deuteranopia'] :is(header.site-header, main.main-content, footer) {
+	filter: url(#a11y-deuteranopia);
+}
+
+html[data-a11y-colorblind='tritanopia'] :is(header.site-header, main.main-content, footer) {
+	filter: url(#a11y-tritanopia);
 }
 
 html[data-a11y-links='true'] a[href] {
@@ -249,9 +271,27 @@ html[data-a11y-hide-images='true'] img:not([data-a11y-keep]) {
 	opacity: 0.08 !important;
 }
 
+html[data-a11y-cursor='true'],
+html[data-a11y-cursor='true'] *,
 html[data-a11y-cursor='big'],
 html[data-a11y-cursor='big'] * {
 	cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M4 3l24 12-10 3-4 11z' fill='%23F06E2D' stroke='%23070B14' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, auto !important;
+}
+
+html[data-a11y-large-targets='true'] :is(button, a.btn, select, [role='tab'], input:not([type='checkbox']):not([type='radio'])) {
+	min-height: 48px !important;
+	min-width: 48px;
+}
+
+html[data-a11y-large-targets='true'] input:is([type='checkbox'], [type='radio']) {
+	width: 22px !important;
+	height: 22px !important;
+}
+
+html[data-a11y-strong-focus='true'] :focus-visible {
+	outline: 3.5px solid #ffd60a !important;
+	outline-offset: 3px !important;
+	box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.85) !important;
 }
 
 html[data-a11y-stop-motion='true'] *,
