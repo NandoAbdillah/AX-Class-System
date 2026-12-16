@@ -170,6 +170,7 @@
 	let needsRender = true;
 	let shadowNeedsUpdate = true;
 	let readyNotified = false;
+	let inTick = false;
 	let lastRoomPinKey = '';
 	let lastBubblePinKey = '';
 	let lastStairPinKey = '';
@@ -177,7 +178,7 @@
 	function requestRender(withShadow = false): void {
 		if (withShadow) shadowNeedsUpdate = true;
 		needsRender = true;
-		if (!disposed && webglReady && rafId === 0) {
+		if (!disposed && webglReady && !inTick && rafId === 0) {
 			lastTime = performance.now() - 16.67;
 			rafId = requestAnimationFrame(tick);
 		}
@@ -1090,7 +1091,11 @@
 
 	function tick(now: number): void {
 		rafId = 0;
-		if (disposed || !renderer || !camera || !scene) return;
+		if (disposed || !renderer || !camera || !scene) {
+			inTick = false;
+			return;
+		}
+		inTick = true;
 
 		const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
 		lastTime = now;
@@ -1208,6 +1213,7 @@
 			Math.abs(dLz) > 0.001;
 
 		if (!isWalking && !hasCameraDelta && !needsRender && !shadowNeedsUpdate) {
+			inTick = false;
 			return;
 		}
 
@@ -1247,15 +1253,18 @@
 			Math.abs(targetLook.y - currentLook.y) > 0.001 ||
 			Math.abs(targetLook.z - currentLook.z) > 0.001;
 
+		inTick = false;
 		if (
 			!disposed &&
+			rafId === 0 &&
 			(isWalking ||
 				dragging ||
 				keysDown.size > 0 ||
 				touchPadDir.dx !== 0 ||
 				touchPadDir.dz !== 0 ||
 				avatarWaypoints.length > 0 ||
-				stillMovingCamera)
+				stillMovingCamera ||
+				needsRender)
 		) {
 			rafId = requestAnimationFrame(tick);
 		}
