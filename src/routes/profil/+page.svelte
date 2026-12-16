@@ -1,0 +1,345 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import FormField from '#lib/components/FormField.svelte';
+	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
+	import { ROLE_LABELS, defaultHomeForRole } from '#lib/roles.js';
+
+	let { data, form } = $props();
+
+	let nama = $state('');
+	let savingName = $state(false);
+
+	let passwordLama = $state('');
+	let passwordBaru = $state('');
+	let konfirmasiPassword = $state('');
+	let showPassword = $state(false);
+	let savingPassword = $state(false);
+
+	$effect(() => {
+		nama = data.profile.nama_lengkap;
+	});
+
+	const roleText = $derived(ROLE_LABELS[data.profile.peran] ?? data.profile.peran);
+	const homeHref = $derived(defaultHomeForRole(data.profile.peran));
+</script>
+
+<svelte:head>
+	<title>Edit Profil | LyfeeAX UNESA</title>
+</svelte:head>
+
+<div class="container profile-page">
+	<section class="profile-summary" aria-labelledby="profile-title">
+		<div class="profile-summary__main">
+			<ChibiMiniAvatar config={data.profile.avatar_config} size={64} cropBust />
+			<div class="profile-summary__info">
+				<div class="profile-summary__badges">
+					<span class="role-badge">{roleText}</span>
+					<span class="xp-badge font-mono">{data.profile.xp ?? 0} XP</span>
+				</div>
+				<h1 id="profile-title">{data.profile.nama_lengkap}</h1>
+				<p class="profile-summary__meta">
+					<span>{data.profile.email}</span>
+					<span aria-hidden="true">·</span>
+					<span>{data.profile.prodi}</span>
+				</p>
+			</div>
+		</div>
+		<a href={homeHref} class="btn btn-outline btn-sm profile-summary__back">Kembali ke Beranda</a>
+	</section>
+
+	<div class="profile-grid">
+		<section class="profile-card" aria-labelledby="edit-name-title">
+			<h2 id="edit-name-title">Edit Nama Profil</h2>
+			<p class="profile-card__sub">
+				Nama ini ditampilkan di bilah navigasi, peminjaman ruang, check-in kelas, dan AX Feed.
+			</p>
+
+			{#if form?.section === 'name' && form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
+			{:else if form?.section === 'name' && form?.success}
+				<div class="alert alert-success" role="status">{form.success}</div>
+			{/if}
+
+			<form
+				method="POST"
+				action="?/updateName"
+				class="profile-form"
+				use:enhance={() => {
+					savingName = true;
+					return async ({ update }) => {
+						await update({ reset: false });
+						savingName = false;
+					};
+				}}
+			>
+				<FormField
+					id="profil-nama"
+					label="Nama Lengkap"
+					autocomplete="name"
+					bind:value={nama}
+					placeholder="Masukkan nama lengkap"
+					required
+				/>
+
+				<div class="profile-meta-note">
+					<span>Email: <strong>{data.profile.email}</strong></span>
+					<span>Peran: <strong>{roleText}</strong></span>
+				</div>
+
+				<button type="submit" class="btn btn-primary submit-btn" disabled={savingName}>
+					{savingName ? 'Menyimpan...' : 'Simpan Nama'}
+				</button>
+			</form>
+		</section>
+
+		<section class="profile-card" aria-labelledby="edit-password-title">
+			<h2 id="edit-password-title">
+				{data.hasPassword ? 'Ubah Password' : 'Buat Password Akun'}
+			</h2>
+			<p class="profile-card__sub">
+				{#if data.hasPassword}
+					Masukkan password saat ini lalu tentukan password baru minimal 6 karakter.
+				{:else}
+					Akun Google Anda belum memiliki password login email. Anda dapat membuat password baru di sini.
+				{/if}
+			</p>
+
+			{#if form?.section === 'password' && form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
+			{:else if form?.section === 'password' && form?.success}
+				<div class="alert alert-success" role="status">{form.success}</div>
+			{/if}
+
+			<form
+				method="POST"
+				action="?/updatePassword"
+				class="profile-form"
+				use:enhance={() => {
+					savingPassword = true;
+					return async ({ result, update }) => {
+						await update();
+						savingPassword = false;
+						if (result.type === 'success') {
+							passwordLama = '';
+							passwordBaru = '';
+							konfirmasiPassword = '';
+						}
+					};
+				}}
+			>
+				{#if data.hasPassword}
+					<FormField
+						id="profil-password-lama"
+						label="Password Saat Ini"
+						type={showPassword ? 'text' : 'password'}
+						autocomplete="current-password"
+						bind:value={passwordLama}
+						placeholder="Masukkan password saat ini"
+						required
+					/>
+				{/if}
+
+				<FormField
+					id="profil-password-baru"
+					label="Password Baru"
+					type={showPassword ? 'text' : 'password'}
+					autocomplete="new-password"
+					bind:value={passwordBaru}
+					placeholder="Minimal 6 karakter"
+					required
+				/>
+
+				<FormField
+					id="profil-konfirmasi-password"
+					label="Konfirmasi Password Baru"
+					type={showPassword ? 'text' : 'password'}
+					autocomplete="new-password"
+					bind:value={konfirmasiPassword}
+					placeholder="Ulangi password baru"
+					required
+				/>
+
+				<label class="toggle-row">
+					<input type="checkbox" bind:checked={showPassword} />
+					<span>Tampilkan password</span>
+				</label>
+
+				<button type="submit" class="btn btn-primary submit-btn" disabled={savingPassword}>
+					{savingPassword
+						? 'Menyimpan...'
+						: data.hasPassword
+							? 'Perbarui Password'
+							: 'Buat Password'}
+				</button>
+			</form>
+		</section>
+	</div>
+</div>
+
+<style>
+	.profile-page {
+		padding-top: 28px;
+		padding-bottom: 96px;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+
+	.profile-summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		flex-wrap: wrap;
+		padding: 22px 24px;
+		border-radius: var(--radius-lg);
+		background-color: var(--bg-surface);
+		border: 1.5px solid color-mix(in srgb, var(--accent-terracotta) 28%, var(--border-subtle));
+		box-shadow: var(--shadow-drawer);
+	}
+
+	.profile-summary__main {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		min-width: 0;
+	}
+
+	.profile-summary__info {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+
+	.profile-summary__info h1 {
+		font-size: 1.45rem;
+		overflow-wrap: anywhere;
+	}
+
+	.profile-summary__badges {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+
+	.role-badge {
+		padding: 3px 10px;
+		border-radius: 999px;
+		background-color: var(--brand-cobalt-soft);
+		color: var(--brand-cobalt);
+		font-size: 0.76rem;
+		font-weight: 700;
+	}
+
+	.xp-badge {
+		padding: 3px 8px;
+		border-radius: var(--radius-xs);
+		background-color: var(--accent-terracotta-soft);
+		color: var(--accent-terracotta);
+		font-size: 0.76rem;
+		font-weight: 600;
+	}
+
+	.profile-summary__meta {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		font-size: 0.88rem;
+		color: var(--text-muted);
+	}
+
+	.profile-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 20px;
+	}
+
+	.profile-card {
+		min-width: 0;
+		max-width: 100%;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		padding: 24px;
+		border-radius: var(--radius-lg);
+		background-color: var(--bg-surface);
+		border: 1.5px solid var(--border-subtle);
+		box-shadow: var(--shadow-drawer);
+	}
+
+	.profile-card h2 {
+		font-size: 1.2rem;
+	}
+
+	.profile-card__sub {
+		font-size: 0.88rem;
+		color: var(--text-muted);
+	}
+
+	.profile-form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		margin-top: 2px;
+	}
+
+	.profile-meta-note {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 10px 12px;
+		border-radius: var(--radius-sm);
+		background-color: var(--bg-sunken);
+		border: 1px solid var(--border-subtle);
+		font-size: 0.84rem;
+		color: var(--text-secondary);
+		overflow-wrap: anywhere;
+	}
+
+	.toggle-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 0.88rem;
+		color: var(--text-secondary);
+		min-height: 44px;
+		width: fit-content;
+	}
+
+	.toggle-row input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--brand-cobalt);
+	}
+
+	.submit-btn {
+		width: 100%;
+	}
+
+	@media (max-width: 768px) {
+		.profile-grid {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	@media (max-width: 680px) {
+		.profile-page {
+			padding-top: 18px;
+			padding-bottom: 104px;
+			gap: 14px;
+		}
+
+		.profile-summary,
+		.profile-card {
+			padding: 18px 16px;
+		}
+
+		.profile-summary__back {
+			width: 100%;
+			min-height: 44px;
+		}
+	}
+</style>
