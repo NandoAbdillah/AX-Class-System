@@ -10,9 +10,15 @@ function escapeHtml(str) {
 		.replace(/"/g, '&quot;');
 }
 
+/** @param {string} raw */
+function extractEmailAddress(raw) {
+	const match = raw.match(/<([^>]+)>/);
+	return (match ? match[1] : raw).trim();
+}
+
 /**
- * Mengirim email OTP reset password via Gmail SMTP (nodemailer) atau Resend API,
- * atau mencetak ke log server jika pengirim belum dikonfigurasi.
+ * Mengirim email OTP reset password via Brevo HTTP API (aman untuk Railway),
+ * Gmail SMTP (nodemailer), atau Resend API, atau log server jika pengirim belum dikonfigurasi.
  * @param {{ to: string; nama?: string; kode: string }} params
  */
 export async function kirimEmailOtp({ to, nama = '', kode }) {
@@ -31,6 +37,76 @@ export async function kirimEmailOtp({ to, nama = '', kode }) {
 			<p style="font-size: 14px; color: #4b5563;">Kode berlaku selama 10 menit dan hanya bisa dipakai satu kali. Abaikan email ini jika Anda tidak meminta reset password.</p>
 		</div>
 	`;
+
+	const gasUrl = getEnv('GAS_MAIL_URL');
+	const gasSecret = getEnv('GAS_MAIL_SECRET');
+
+	if (gasUrl) {
+		const response = await fetch(gasUrl, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json'
+			},
+			redirect: 'follow',
+			body: JSON.stringify({
+				secret: gasSecret,
+				to,
+				subject,
+				text,
+				html
+			})
+		});
+
+		const rawText = await response.text().catch(() => '');
+		if (!response.ok) {
+			throw new Error(`Gagal mengirim email OTP via Apps Script (${response.status}): ${rawText}`);
+		}
+
+		try {
+			const parsed = JSON.parse(rawText);
+			if (parsed && parsed.ok === false) {
+				throw new Error(parsed.error || 'Apps Script menolak permintaan kirim OTP.');
+			}
+		} catch (parseErr) {
+			if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
+				throw parseErr;
+			}
+		}
+
+		return { sent: true, mode: 'gas' };
+	}
+
+	const brevoKey = getEnv('BREVO_API_KEY');
+	const brevoSenderEmail =
+		getEnv('BREVO_SENDER_EMAIL') ||
+		getEnv('SMTP_USER') ||
+		extractEmailAddress(getEnv('MAIL_FROM'));
+	const brevoSenderName = getEnv('BREVO_SENDER_NAME', 'LyfeeAX UNESA');
+
+	if (brevoKey && brevoSenderEmail) {
+		const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+			method: 'POST',
+			headers: {
+				'api-key': brevoKey,
+				'Content-Type': 'application/json',
+				Accept: 'application/json'
+			},
+			body: JSON.stringify({
+				sender: { name: brevoSenderName, email: brevoSenderEmail },
+				to: [{ email: to, name: nama || to }],
+				subject,
+				htmlContent: html,
+				textContent: text
+			})
+		});
+
+		if (!response.ok) {
+			const errText = await response.text().catch(() => '');
+			throw new Error(`Gagal mengirim email OTP via Brevo (${response.status}): ${errText}`);
+		}
+
+		return { sent: true, mode: 'brevo' };
+	}
 
 	const smtpUser = getEnv('SMTP_USER');
 	const smtpPass = getEnv('SMTP_PASS').replace(/\s+/g, '').trim();
