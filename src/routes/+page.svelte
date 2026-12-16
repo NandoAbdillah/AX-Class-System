@@ -2,10 +2,22 @@
 	import { onMount, type Component } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
-	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 	import { AVATAR_PRESETS, campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
+	import heroDioramaDark from '#lib/assets/hero-diorama-dark.webp';
+	import heroDioramaLight from '#lib/assets/hero-diorama-light.webp';
+	import presetExplorer from '#lib/assets/thumbs/preset-explorer.webp';
+	import presetScholar from '#lib/assets/thumbs/preset-scholar.webp';
+	import presetGamer from '#lib/assets/thumbs/preset-gamer.webp';
+	import presetTechie from '#lib/assets/thumbs/preset-techie.webp';
+
+	const PRESET_THUMBS: Record<string, string> = {
+		explorer: presetExplorer,
+		scholar: presetScholar,
+		gamer: presetGamer,
+		techie: presetTechie
+	};
 
 	let { data } = $props();
 
@@ -19,13 +31,23 @@
 	let avatarInsideRoom = $state<TwinRoom | null>(null);
 	let dioramaRef = $state<(DioramaExports & Record<string, any>) | null>(null);
 	let FloorDioramaComp = $state<Component<any, DioramaExports> | null>(null);
+	let ChibiMiniAvatarComp = $state<Component<any> | null>(null);
+	let dioramaReady = $state(false);
+	let heroTheme = $state<'dark' | 'light'>('dark');
 	let Campus3DComp = $state<Component<any> | null>(null);
 	let AvatarModalComp = $state<Component<any> | null>(null);
 	let heroEl = $state<HTMLElement | null>(null);
 	let canvasLayerEl = $state<HTMLDivElement | null>(null);
 	let stageFocused = $state(false);
 	let scrolledPastTop = $state(false);
-	let motionAnimate: ((el: Element, keyframes: Record<string, unknown>, opts?: Record<string, unknown>) => unknown) | null = null;
+	type MotionAnimateFn = (
+		el: Element,
+		keyframes: Record<string, unknown>,
+		opts?: Record<string, unknown>
+	) => unknown;
+	let motionAnimate: MotionAnimateFn | null = null;
+	let motionPromise: Promise<MotionAnimateFn | null> | null = null;
+	let triggerDioramaLoad: (() => void) | null = null;
 
 	const hideHeroLockup = $derived(stageFocused || scrolledPastTop);
 
@@ -93,33 +115,45 @@
 		return false;
 	}
 
+	async function ensureMotionAnimate(): Promise<MotionAnimateFn | null> {
+		if (motionAnimate) return motionAnimate;
+		if (!motionPromise) {
+			motionPromise = import('motion')
+				.then((pkg) => {
+					motionAnimate = pkg.animate as unknown as MotionAnimateFn;
+					return motionAnimate;
+				})
+				.catch(() => null);
+		}
+		return motionPromise;
+	}
+
 	function triggerFloorSelect(floorId: StageTab, btn?: HTMLButtonElement | null) {
 		activeTab = floorId;
 		avatarInsideRoom = null;
 		stageFocused = false;
-		if (btn && motionAnimate && !shouldReduceMotion()) {
-			motionAnimate(
-				btn,
-				{ scale: [0.94, 1.04, 1], x: [0, 6, 0] },
-				{ duration: 0.34 }
-			);
+		if (floorId !== '3d') triggerDioramaLoad?.();
+		if (btn && !shouldReduceMotion()) {
+			void ensureMotionAnimate().then((anim) => {
+				anim?.(btn, { scale: [0.94, 1.04, 1], x: [0, 6, 0] }, { duration: 0.34 });
+			});
 		}
 	}
 
 	function triggerPresetSelect(presetId: string, btn?: HTMLButtonElement | null) {
 		stageFocused = false;
 		campusUi.selectPreset(presetId);
-		if (btn && motionAnimate && !shouldReduceMotion()) {
-			motionAnimate(
-				btn,
-				{ scale: [0.92, 1.07, 1], y: [2, -4, 0] },
-				{ duration: 0.36 }
-			);
+		triggerDioramaLoad?.();
+		if (btn && !shouldReduceMotion()) {
+			void ensureMotionAnimate().then((anim) => {
+				anim?.(btn, { scale: [0.92, 1.07, 1], y: [2, -4, 0] }, { duration: 0.36 });
+			});
 		}
 	}
 
 	function handleHeroAccessibility() {
 		previewA11y = !previewA11y;
+		triggerDioramaLoad?.();
 		campusUi.a11yPanelOpen = true;
 	}
 
@@ -158,15 +192,18 @@
 		const act = pending.action;
 		if (act.type === 'focus_floor') {
 			activeTab = act.floor;
+			if (act.floor !== '3d') triggerDioramaLoad?.();
 		} else if (act.type === 'focus_room') {
 			const match = rooms.find((r) => r.kode_ruang === act.kode_ruang);
 			if (match) {
 				activeTab = match.tipe_ruang === 'auditorium' ? 'auditorium' : (String(match.lantai) as StageTab);
 				selectedPreviewRoomId = match.id_ruang;
+				triggerDioramaLoad?.();
 				dioramaRef?.focusOnRoomCode?.(match.kode_ruang, false);
 			}
 		} else if (act.type === 'toggle_a11y') {
 			previewA11y = act.enabled ?? !previewA11y;
+			triggerDioramaLoad?.();
 		} else if (act.type === 'open_avatar_customizer') {
 			avatarModalOpen = true;
 		}
@@ -179,6 +216,26 @@
 
 		let revertGsap: (() => void) | undefined;
 		let alive = true;
+		let gsapLoaded = false;
+
+		heroTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+		const themeObserver = new MutationObserver(() => {
+			heroTheme = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+		});
+		themeObserver.observe(document.documentElement, {
+			attributes: true,
+			attributeFilter: ['data-theme']
+		});
+
+		const loadFloorDiorama = () => {
+			if (!alive || FloorDioramaComp) return;
+			import('#lib/components/lyfeeax/FloorDiorama3D.svelte')
+				.then((mod) => {
+					if (alive) FloorDioramaComp = mod.default;
+				})
+				.catch(() => {});
+		};
+		triggerDioramaLoad = loadFloorDiorama;
 
 		const handleHeroScroll = () => {
 			const nextScrolled = window.scrollY > 48;
@@ -187,6 +244,7 @@
 		};
 
 		const handleHeroKeydown = (event: KeyboardEvent) => {
+			loadFloorDiorama();
 			if (event.key === 'Escape') {
 				stageFocused = false;
 				return;
@@ -203,63 +261,38 @@
 		};
 
 		const handleCanvasFocus = () => {
+			loadFloorDiorama();
 			stageFocused = true;
+		};
+
+		const handleFirstInteraction = () => {
+			loadFloorDiorama();
+			window.removeEventListener('pointermove', handleFirstInteraction);
+			window.removeEventListener('pointerdown', handleFirstInteraction);
+			window.removeEventListener('touchstart', handleFirstInteraction);
+			window.removeEventListener('wheel', handleFirstInteraction);
 		};
 
 		handleHeroScroll();
 		window.addEventListener('scroll', handleHeroScroll, { passive: true });
 		window.addEventListener('keydown', handleHeroKeydown);
+		window.addEventListener('pointermove', handleFirstInteraction, { once: true, passive: true });
+		window.addEventListener('pointerdown', handleFirstInteraction, { once: true, passive: true });
+		window.addEventListener('touchstart', handleFirstInteraction, { once: true, passive: true });
+		window.addEventListener('wheel', handleFirstInteraction, { once: true, passive: true });
 		canvasLayerEl?.addEventListener('pointerdown', handleCanvasFocus, { passive: true });
 
-		const loadFloorDiorama = () => {
-			if (!alive || FloorDioramaComp) return;
-			import('#lib/components/lyfeeax/FloorDiorama3D.svelte')
-				.then((mod) => {
-					if (alive) FloorDioramaComp = mod.default;
-				})
-				.catch(() => {});
-		};
-
-		let idleHandle: number | null = null;
-		let idleTimeout: ReturnType<typeof setTimeout> | null = null;
-		if ('requestIdleCallback' in window) {
-			idleHandle = window.requestIdleCallback(loadFloorDiorama, { timeout: 350 });
-		} else {
-			idleTimeout = setTimeout(loadFloorDiorama, 120);
-		}
-
-		(async () => {
+		const initBelowFoldGsap = async () => {
+			if (gsapLoaded || !alive || shouldReduceMotion() || !heroEl) return;
+			gsapLoaded = true;
 			try {
-				const [{ gsap }, { ScrollTrigger }, motionPkg] = await Promise.all([
+				const [{ gsap }, { ScrollTrigger }] = await Promise.all([
 					import('gsap'),
-					import('gsap/ScrollTrigger'),
-					import('motion')
+					import('gsap/ScrollTrigger')
 				]);
-				if (!alive) return;
-
-				motionAnimate = motionPkg.animate as typeof motionAnimate;
-				if (shouldReduceMotion() || !heroEl) return;
-
+				if (!alive || !heroEl) return;
 				gsap.registerPlugin(ScrollTrigger);
 				const ctx = gsap.context(() => {
-					gsap.from('.gsap-hero-item', {
-						y: 18,
-						opacity: 0,
-						duration: 0.55,
-						stagger: 0.06,
-						ease: 'power3.out',
-						clearProps: 'transform,opacity'
-					});
-
-					gsap.from('.gsap-floor-node', {
-						x: -14,
-						opacity: 0,
-						duration: 0.45,
-						stagger: 0.04,
-						ease: 'power2.out',
-						clearProps: 'transform,opacity'
-					});
-
 					gsap.from('.gsap-reveal-band', {
 						y: 22,
 						opacity: 0,
@@ -274,23 +307,71 @@
 						}
 					});
 				}, heroEl.parentElement ?? undefined);
-
 				revertGsap = () => ctx.revert();
 			} catch {
 				// Graceful fallback when animation modules fail to load.
 			}
-		})();
+		};
+
+		const bandEl = document.querySelector('.quality-band');
+		const ledgerEl = document.querySelector('.campus-ledger');
+		let bandObs: IntersectionObserver | null = null;
+		let ledgerObs: IntersectionObserver | null = null;
+		const loadLedgerAvatars = () => {
+			if (!alive || ChibiMiniAvatarComp) return;
+			import('#lib/components/lyfeeax/ChibiMiniAvatar.svelte')
+				.then((mod) => {
+					if (alive) ChibiMiniAvatarComp = mod.default;
+				})
+				.catch(() => {});
+		};
+		const startScrollWatch = () => {
+			if (bandEl && 'IntersectionObserver' in window && !gsapLoaded) {
+				bandObs = new IntersectionObserver(
+					(entries) => {
+						if (entries.some((e) => e.isIntersecting)) {
+							bandObs?.disconnect();
+							void initBelowFoldGsap();
+						}
+					},
+					{ rootMargin: '80px 0px' }
+				);
+				bandObs.observe(bandEl);
+			}
+			if (ledgerEl && 'IntersectionObserver' in window && !ChibiMiniAvatarComp) {
+				ledgerObs = new IntersectionObserver(
+					(entries) => {
+						if (entries.some((e) => e.isIntersecting)) {
+							ledgerObs?.disconnect();
+							loadLedgerAvatars();
+						}
+					},
+					{ rootMargin: '300px 0px' }
+				);
+				ledgerObs.observe(ledgerEl);
+			} else if (!ChibiMiniAvatarComp) {
+				loadLedgerAvatars();
+			}
+		};
+		if (window.scrollY > 12) {
+			startScrollWatch();
+		} else {
+			window.addEventListener('scroll', startScrollWatch, { once: true, passive: true });
+		}
 
 		return () => {
 			alive = false;
-			if (idleHandle !== null && 'cancelIdleCallback' in window) {
-				window.cancelIdleCallback(idleHandle);
-			}
-			if (idleTimeout !== null) {
-				clearTimeout(idleTimeout);
-			}
+			triggerDioramaLoad = null;
+			themeObserver.disconnect();
+			bandObs?.disconnect();
+			ledgerObs?.disconnect();
+			window.removeEventListener('scroll', startScrollWatch);
 			window.removeEventListener('scroll', handleHeroScroll);
 			window.removeEventListener('keydown', handleHeroKeydown);
+			window.removeEventListener('pointermove', handleFirstInteraction);
+			window.removeEventListener('pointerdown', handleFirstInteraction);
+			window.removeEventListener('touchstart', handleFirstInteraction);
+			window.removeEventListener('wheel', handleFirstInteraction);
 			canvasLayerEl?.removeEventListener('pointerdown', handleCanvasFocus);
 			revertGsap?.();
 		};
@@ -339,6 +420,18 @@
 		<div bind:this={canvasLayerEl} class="hero-canvas-layer">
 			<div class="hero-diorama-glow" aria-hidden="true"></div>
 			<div class="hero-3d-frame">
+				{#if activeTab === '1'}
+					<img
+						class="hero-poster"
+						class:is-hidden={dioramaReady}
+						src={heroTheme === 'light' ? heroDioramaLight : heroDioramaDark}
+						alt="Pratinjau 3D Gedung A10 Lantai 1 Teknik Informatika UNESA"
+						width="960"
+						height="503"
+						fetchpriority="high"
+						decoding="async"
+					/>
+				{/if}
 				{#if activeTab === '3d'}
 					{#if Campus3DComp}
 						<Campus3DComp
@@ -361,6 +454,7 @@
 						onselectroom={(room: TwinRoom) => (selectedPreviewRoomId = room.id_ruang)}
 						onavatarroomchange={(room: TwinRoom | null) => (avatarInsideRoom = room)}
 						onfloorchange={(next: StageTab) => (activeTab = next)}
+						onready={() => (dioramaReady = true)}
 					/>
 				{/if}
 			</div>
@@ -566,7 +660,20 @@
 							>
 								<span class="preset-pedestal" aria-hidden="true"></span>
 								<span class="preset-portrait">
-									<ChibiMiniAvatar config={preset.config} size={56} cropBust={true} eager={true} />
+									{#if PRESET_THUMBS[preset.id]}
+										<img
+											class="preset-portrait-img"
+											src={PRESET_THUMBS[preset.id]}
+											alt=""
+											width="56"
+											height="56"
+											draggable="false"
+											loading="eager"
+											decoding="async"
+										/>
+									{:else if ChibiMiniAvatarComp}
+										<ChibiMiniAvatarComp config={preset.config} size={56} cropBust={true} eager={true} />
+									{/if}
 								</span>
 								<span class="avatar-preset-name">{preset.label}</span>
 							</button>
@@ -808,7 +915,11 @@
 						<ul class="mini-feed">
 							{#each data.feed.slice(0, 4) as post (post.id_post)}
 								<li class="mini-feed__item">
-									<ChibiMiniAvatar config={post.avatar_config} size={38} />
+									{#if ChibiMiniAvatarComp}
+										<ChibiMiniAvatarComp config={post.avatar_config} size={38} />
+									{:else}
+										<span class="mini-avatar-ph" style:width="38px" style:height="38px" aria-hidden="true"></span>
+									{/if}
 									<div class="mini-feed__body">
 										<div class="mini-feed__meta">
 											<strong>{post.nama_lengkap}</strong>
@@ -838,7 +949,11 @@
 							{#each data.leaderboard.slice(0, 5) as person, idx (person.id_pengguna)}
 								<li class="xp-row">
 									<span class="xp-rank font-mono">#{idx + 1}</span>
-									<ChibiMiniAvatar config={person.avatar_config} size={32} />
+									{#if ChibiMiniAvatarComp}
+										<ChibiMiniAvatarComp config={person.avatar_config} size={32} />
+									{:else}
+										<span class="mini-avatar-ph" style:width="32px" style:height="32px" aria-hidden="true"></span>
+									{/if}
 									<div class="xp-person">
 										<strong>{person.nama_lengkap}</strong>
 										<span>{person.peran}</span>
@@ -911,6 +1026,22 @@
 		z-index: 2;
 		width: 100%;
 		height: 100%;
+	}
+
+	.hero-poster {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center;
+		pointer-events: none;
+		z-index: 1;
+		transition: opacity 220ms ease;
+	}
+
+	.hero-poster.is-hidden {
+		opacity: 0;
 	}
 
 	.hero-stage-scrim {
@@ -1281,8 +1412,7 @@
 		padding: 12px 16px;
 		clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 		border: 1px solid color-mix(in srgb, var(--accent-terracotta) 35%, var(--border-strong));
-		background: rgba(11, 17, 32, 0.86);
-		backdrop-filter: blur(8px);
+		background: rgba(11, 17, 32, 0.92);
 		color: #f5f7fc;
 		pointer-events: auto;
 		box-shadow: 0 14px 32px rgba(5, 8, 17, 0.34);
@@ -1434,6 +1564,14 @@
 		z-index: 2;
 		margin-top: -26px;
 		transition: transform 180ms ease;
+	}
+
+	.preset-portrait-img {
+		width: 56px;
+		height: 56px;
+		display: block;
+		object-fit: contain;
+		border-radius: var(--radius-sm);
 	}
 
 	.preset-pedestal {
@@ -1824,6 +1962,14 @@
 		overflow-wrap: anywhere;
 	}
 
+	.mini-avatar-ph {
+		display: inline-block;
+		flex-shrink: 0;
+		border-radius: var(--radius-sm);
+		background-color: var(--bg-sunken);
+		border: 1px solid var(--border-subtle);
+	}
+
 	.xp-row {
 		display: grid;
 		grid-template-columns: 28px auto minmax(0, 1fr) auto;
@@ -1885,6 +2031,10 @@
 			position: relative;
 			height: 430px;
 			margin-top: 12px;
+		}
+
+		.hero-poster {
+			object-position: 64% center;
 		}
 
 		.hero-stage-scrim {

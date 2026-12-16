@@ -46,20 +46,20 @@ function buildBrickPair(three: ThreeModule): {
 	brickMap: THREE.CanvasTexture;
 	brickBump: THREE.CanvasTexture;
 } {
-	const [colC, colCtx] = makeCanvas(256, 256);
-	const [bumpC, bumpCtx] = makeCanvas(256, 256);
-	const brickH = 22;
-	const brickW = 58;
-	const mortar = 4;
+	const [colC, colCtx] = makeCanvas(128, 128);
+	const [bumpC, bumpCtx] = makeCanvas(128, 128);
+	const brickH = 11;
+	const brickW = 29;
+	const mortar = 2;
 
 	if (colCtx && bumpCtx) {
 		colCtx.fillStyle = '#48342c';
-		colCtx.fillRect(0, 0, 256, 256);
+		colCtx.fillRect(0, 0, 128, 128);
 		bumpCtx.fillStyle = '#303030';
-		bumpCtx.fillRect(0, 0, 256, 256);
+		bumpCtx.fillRect(0, 0, 128, 128);
 
-		const rows = Math.ceil(256 / (brickH + mortar)) + 1;
-		const cols = Math.ceil(256 / (brickW + mortar)) + 2;
+		const rows = Math.ceil(128 / (brickH + mortar)) + 1;
+		const cols = Math.ceil(128 / (brickW + mortar)) + 2;
 		for (let r = 0; r < rows; r++) {
 			const offset = r % 2 === 0 ? 0 : -(brickW + mortar) / 2;
 			for (let c = 0; c < cols; c++) {
@@ -73,7 +73,7 @@ function buildBrickPair(three: ThreeModule): {
 				colCtx.fillStyle = `rgb(${156 + dr}, ${74 + dg}, ${48 + db})`;
 				colCtx.fillRect(x, y, brickW, brickH);
 				colCtx.fillStyle = 'rgba(255, 224, 198, 0.08)';
-				colCtx.fillRect(x + 2, y + 2, brickW - 4, 4);
+				colCtx.fillRect(x + 1, y + 1, brickW - 2, 2);
 
 				const bumpShade = 185 + ((r * 7 + c * 13) % 45);
 				bumpCtx.fillStyle = `rgb(${bumpShade}, ${bumpShade}, ${bumpShade})`;
@@ -98,7 +98,7 @@ function buildGridTile(
 	repeatY: number,
 	accentDot = false
 ): THREE.CanvasTexture {
-	const size = 256;
+	const size = 128;
 	const [c, ctx] = makeCanvas(size, size);
 	const step = size / cells;
 	if (ctx) {
@@ -112,12 +112,12 @@ function buildGridTile(
 				}
 				if (accentDot) {
 					ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
-					ctx.fillRect(col * step + step * 0.45, r * step + step * 0.45, 3, 3);
+					ctx.fillRect(col * step + step * 0.45, r * step + step * 0.45, 2, 2);
 				}
 			}
 		}
 		ctx.strokeStyle = groutHex;
-		ctx.lineWidth = 2;
+		ctx.lineWidth = 1.5;
 		for (let i = 0; i <= cells; i++) {
 			const pos = Math.round(i * step);
 			ctx.beginPath();
@@ -134,14 +134,14 @@ function buildGridTile(
 }
 
 function buildWoodParquet(three: ThreeModule, isDark: boolean): THREE.CanvasTexture {
-	const [c, ctx] = makeCanvas(256, 256);
+	const [c, ctx] = makeCanvas(128, 128);
 	if (ctx) {
 		ctx.fillStyle = isDark ? '#5a3d29' : '#c69362';
-		ctx.fillRect(0, 0, 256, 256);
-		const plankH = 32;
-		const plankW = 128;
+		ctx.fillRect(0, 0, 128, 128);
+		const plankH = 16;
+		const plankW = 64;
 		for (let r = 0; r < 8; r++) {
-			const shift = (r % 2) * 64;
+			const shift = (r % 2) * 32;
 			for (let col = -1; col < 3; col++) {
 				const shade = ((r * 11 + col * 19) % 7) - 3;
 				ctx.fillStyle = isDark
@@ -150,8 +150,6 @@ function buildWoodParquet(three: ThreeModule, isDark: boolean): THREE.CanvasText
 				const px = col * plankW + shift;
 				const py = r * plankH;
 				ctx.fillRect(px + 1, py + 1, plankW - 2, plankH - 2);
-				ctx.fillStyle = 'rgba(0,0,0,0.08)';
-				ctx.fillRect(px + 1, py + plankH * 0.45, plankW - 2, 1.5);
 			}
 		}
 	}
@@ -159,13 +157,13 @@ function buildWoodParquet(three: ThreeModule, isDark: boolean): THREE.CanvasText
 }
 
 function buildGrassTexture(three: ThreeModule, isDark: boolean): THREE.CanvasTexture {
-	const [c, ctx] = makeCanvas(256, 256);
+	const [c, ctx] = makeCanvas(128, 128);
 	if (ctx) {
 		ctx.fillStyle = isDark ? '#235038' : '#78b074';
-		ctx.fillRect(0, 0, 256, 256);
-		for (let i = 0; i < 420; i++) {
-			const x = (i * 73) % 256;
-			const y = (i * 139) % 256;
+		ctx.fillRect(0, 0, 128, 128);
+		for (let i = 0; i < 180; i++) {
+			const x = (i * 37) % 128;
+			const y = (i * 71) % 128;
 			const tone = i % 3;
 			ctx.fillStyle = isDark
 				? tone === 0
@@ -178,26 +176,26 @@ function buildGrassTexture(three: ThreeModule, isDark: boolean): THREE.CanvasTex
 					: tone === 1
 						? 'rgba(34, 197, 94, 0.20)'
 						: 'rgba(22, 101, 52, 0.16)';
-			ctx.fillRect(x, y, 4 + (i % 5), 2 + (i % 4));
+			ctx.fillRect(x, y, 3 + (i % 3), 2 + (i % 3));
 		}
 	}
 	return makeSharedTex(three, c, 3, 2, true);
 }
 
 function buildFlagstoneTexture(three: ThreeModule, isDark: boolean): THREE.CanvasTexture {
-	const [c, ctx] = makeCanvas(256, 256);
+	const [c, ctx] = makeCanvas(128, 128);
 	if (ctx) {
 		ctx.fillStyle = isDark ? '#253145' : '#cfc5b4';
-		ctx.fillRect(0, 0, 256, 256);
-		const step = 42;
+		ctx.fillRect(0, 0, 128, 128);
+		const step = 22;
 		for (let r = 0; r < 6; r++) {
-			const off = (r % 2) * 20;
+			const off = (r % 2) * 10;
 			for (let col = -1; col < 7; col++) {
 				const delta = ((r * 7 + col * 11) % 5) * 4;
 				ctx.fillStyle = isDark
 					? `rgb(${52 + delta}, ${66 + delta}, ${88 + delta})`
 					: `rgb(${212 + delta}, ${203 + delta}, ${188 + delta})`;
-				ctx.fillRect(col * step + off + 2, r * step + 2, step - 4, step - 4);
+				ctx.fillRect(col * step + off + 1, r * step + 1, step - 2, step - 2);
 			}
 		}
 	}

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { STAGE_SIZE } from '#lib/studio/data/avatarCatalog.ts';
+	import { AVATAR_THUMB_MAP } from '#lib/studio/data/avatarThumbMap.ts';
 	import { layerClipPath, placementFor, resolveLayers } from '#lib/studio/components/avatar/avatarLayers.ts';
 	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import type { AvatarConfig } from '#lib/studio/types.ts';
@@ -24,6 +25,7 @@
 	});
 
 	const layers = $derived(resolveLayers(merged));
+	const useThumb = $derived(size <= 112);
 </script>
 
 <span
@@ -37,16 +39,17 @@
 	<span class="mini-avatar__canvas">
 		{#each layers as layer (layer.id)}
 			{@const place = placementFor(layer, merged)}
+			{@const resolvedSrc = useThumb ? (AVATAR_THUMB_MAP[layer.src] ?? layer.src) : layer.src}
 			<img
 				class="mini-avatar__layer"
-				src={layer.src}
+				src={resolvedSrc}
 				alt=""
 				width="64"
 				height="96"
 				draggable="false"
 				loading={eager ? 'eager' : 'lazy'}
 				fetchpriority={eager ? 'high' : 'low'}
-				decoding={eager ? 'sync' : 'async'}
+				decoding="async"
 				style:left={`${(place.left / STAGE_SIZE.width) * 100}%`}
 				style:top={`${(place.top / STAGE_SIZE.height) * 100}%`}
 				style:width={`${(place.width / STAGE_SIZE.width) * 100}%`}

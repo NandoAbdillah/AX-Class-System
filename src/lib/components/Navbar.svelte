@@ -5,6 +5,7 @@
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
+	import unesaLogo from '#lib/assets/thumbs/unesa-sm.webp';
 
 	let { user = null } = $props();
 	let menuOpen = $state(false);
@@ -108,7 +109,7 @@
 
 	<nav class="navbar container" aria-label="Navigasi utama LyfeeAX">
 		<a href="/" class="brand" onclick={closeMenu}>
-			<img src="/images/unesa.png" alt="Logo UNESA" width="36" height="36" data-a11y-keep="true" />
+			<img src={unesaLogo} alt="Logo UNESA" width="36" height="39" data-a11y-keep="true" />
 			<span class="brand-text">
 				<strong class="brand-name">LyfeeAX</strong>
 				<span class="brand-sub">Gedung A10, Teknik Informatika UNESA</span>

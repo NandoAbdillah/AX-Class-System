@@ -25,9 +25,10 @@
 
 	interface Props {
 		onpickroom?: (room: Suggestion) => void;
+		autoOpen?: boolean;
 	}
 
-	let { onpickroom }: Props = $props();
+	let { onpickroom, autoOpen = false }: Props = $props();
 
 	const tts = createIndonesianTts();
 	const stt = createIndonesianStt();
@@ -540,9 +541,18 @@
 	});
 
 	onMount(() => {
-		const warmTimer = setTimeout(() => {
-			if (!destroyed) warmGreetingCache();
-		}, 6500);
+		if (autoOpen) {
+			openAssistantCall();
+		}
+		let warmTimer: ReturnType<typeof setTimeout> | null = null;
+		const scheduleWarmOnInteract = () => {
+			if (destroyed || warmTimer !== null) return;
+			warmTimer = setTimeout(() => {
+				if (!destroyed) warmGreetingCache();
+			}, 1500);
+		};
+		window.addEventListener('pointerdown', scheduleWarmOnInteract, { once: true, passive: true });
+		window.addEventListener('keydown', scheduleWarmOnInteract, { once: true, passive: true });
 
 		blinkInterval = setInterval(() => {
 			if (destroyed || !campusUi.assistantOpen || shouldReduceMotion()) return;
@@ -555,7 +565,9 @@
 		}, 3400);
 
 		return () => {
-			clearTimeout(warmTimer);
+			window.removeEventListener('pointerdown', scheduleWarmOnInteract);
+			window.removeEventListener('keydown', scheduleWarmOnInteract);
+			if (warmTimer !== null) clearTimeout(warmTimer);
 		};
 	});
 
@@ -895,7 +907,6 @@
 		class:is-open={campusUi.assistantOpen}
 		class:is-active={ttsStatus === 'speaking' || sttState === 'listening'}
 		data-tour="assistant"
-		aria-label={campusUi.assistantOpen ? 'Tutup Asisten' : 'Cari Ruang Cepat'}
 		aria-expanded={campusUi.assistantOpen}
 		onpointerenter={warmGreetingCache}
 		onfocus={warmGreetingCache}
@@ -914,6 +925,7 @@
 			<span class="ax-fab__name">{campusUi.assistantOpen ? 'Tutup Panggilan' : `Panggil ${activePersonaName}`}</span>
 			<span class="ax-fab__hint font-mono">LIVE AI · A10</span>
 		</span>
+		<span class="sr-only"> - Asisten AI cari ruang cepat Gedung A10</span>
 	</button>
 </div>
 

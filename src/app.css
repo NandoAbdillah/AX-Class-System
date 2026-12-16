@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "#lib/styles/local-fonts.css";
 
 @theme {
 	--color-canvas: var(--bg-canvas);

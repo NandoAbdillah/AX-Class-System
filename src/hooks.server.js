@@ -1,4 +1,10 @@
+import { gzipSync } from 'node:zlib';
 import { ambilUserDariSesi, COOKIE_SESI } from '#lib/server/auth.js';
+import { warmPublicHomeSnapshot } from '#lib/server/homeSnapshotCache.js';
+
+export async function init() {
+	void warmPublicHomeSnapshot();
+}
 
 /** @type {import('@sveltejs/kit/hooks').Handle} */
 export const handle = async ({ event, resolve }) => {
@@ -28,5 +34,35 @@ export const handle = async ({ event, resolve }) => {
 		}
 	}
 
-	return resolve(event);
+	const response = await resolve(event);
+	const acceptEnc = event.request.headers.get('accept-encoding') || '';
+	const contentType = response.headers.get('content-type') || '';
+
+	if (
+		response.status === 200 &&
+		acceptEnc.includes('gzip') &&
+		contentType.includes('text/html') &&
+		!response.headers.get('content-encoding')
+	) {
+		const rawBuf = Buffer.from(await response.arrayBuffer());
+		if (rawBuf.length > 1024) {
+			const gzBuf = gzipSync(rawBuf, { level: 6 });
+			const headers = new Headers(response.headers);
+			headers.set('content-encoding', 'gzip');
+			headers.set('content-length', String(gzBuf.length));
+			headers.append('vary', 'Accept-Encoding');
+			return new Response(gzBuf, {
+				status: response.status,
+				statusText: response.statusText,
+				headers
+			});
+		}
+		return new Response(rawBuf, {
+			status: response.status,
+			statusText: response.statusText,
+			headers: response.headers
+		});
+	}
+
+	return response;
 };

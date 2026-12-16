@@ -99,6 +99,7 @@
 		onselectroom?: (room: TwinRoom) => void;
 		onavatarroomchange?: (room: TwinRoom | null) => void;
 		onfloorchange?: (floor: FloorKey) => void;
+		onready?: () => void;
 	}
 
 	let {
@@ -113,7 +114,8 @@
 		insetRightPx = 0,
 		onselectroom,
 		onavatarroomchange,
-		onfloorchange
+		onfloorchange,
+		onready
 	}: Props = $props();
 
 	let containerEl = $state<HTMLDivElement>();
@@ -165,6 +167,19 @@
 	let viewH = 1;
 	let lastTime = 0;
 	let reducedMotion = false;
+	let needsRender = true;
+	let shadowNeedsUpdate = true;
+	let readyNotified = false;
+	let lastPinKey = '';
+
+	function requestRender(withShadow = false): void {
+		if (withShadow) shadowNeedsUpdate = true;
+		needsRender = true;
+		if (!disposed && webglReady && rafId === 0) {
+			lastTime = performance.now();
+			rafId = requestAnimationFrame(tick);
+		}
+	}
 
 	// Camera spherical state
 	let dragging = false;
@@ -229,6 +244,7 @@
 			rebuildFloor(floor);
 			rebuildOccupants();
 			if (!stairSpawn) applyCameraPreset('overview', floor);
+			requestRender(true);
 		});
 	});
 
@@ -245,6 +261,7 @@
 		void rList;
 		updateRoomHighlights();
 		rebuildOccupants();
+		requestRender(false);
 	});
 
 	$effect(() => {
@@ -315,6 +332,7 @@
 			texSet = createDioramaTextureSet(three, nextTheme);
 			applyThemeLights(nextTheme);
 			rebuildFloor(activeFloor);
+			requestRender(true);
 		});
 		themeObs.observe(document.documentElement, {
 			attributes: true,
@@ -330,6 +348,7 @@
 			if (three && scene) {
 				rebuildFloor(activeFloor);
 				rebuildOccupants();
+				requestRender(true);
 			}
 		};
 		canvasEl?.addEventListener('webglcontextlost', onContextLost);
@@ -392,13 +411,15 @@
 			return;
 		}
 
-		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, viewW < 768 ? 1.25 : 1.5));
 		renderer.setClearColor(0x000000, 0);
 		renderer.outputColorSpace = three.SRGBColorSpace;
 		renderer.toneMapping = three.ACESFilmicToneMapping;
 		renderer.toneMappingExposure = docTheme() === 'dark' ? 1.12 : 1.04;
 		renderer.shadowMap.enabled = true;
 		renderer.shadowMap.type = three.PCFShadowMap;
+		renderer.shadowMap.autoUpdate = false;
+		renderer.shadowMap.needsUpdate = true;
 		renderer.setSize(viewW, viewH, false);
 
 		scene = new three.Scene();
@@ -409,7 +430,8 @@
 		sunLight = new three.DirectionalLight(0xfffaf0, 1.45);
 		sunLight.position.set(18, 32, 22);
 		sunLight.castShadow = true;
-		sunLight.shadow.mapSize.set(2048, 2048);
+		const shadowDim = viewW < 768 ? 512 : 1024;
+		sunLight.shadow.mapSize.set(shadowDim, shadowDim);
 		sunLight.shadow.bias = -0.0005;
 		sunLight.shadow.normalBias = 0.03;
 		sunLight.shadow.camera.near = 2;
@@ -507,14 +529,15 @@
 			viewH = height;
 			camera.aspect = width / height;
 			updateHeroCameraOffset();
+			renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, width < 768 ? 1.25 : 1.5));
 			renderer.setSize(width, height, false);
+			requestRender(false);
 		});
 		resizeObs.observe(containerEl);
 		containerEl.addEventListener('wheel', handleWheel, { passive: false });
 
 		webglReady = true;
-		lastTime = performance.now();
-		rafId = requestAnimationFrame(tick);
+		requestRender(true);
 	}
 
 	function createPlaceholderTexture(): THREE.CanvasTexture {
@@ -545,6 +568,7 @@
 			playerTexture = tex;
 			playerSprite.material.map = tex;
 			playerSprite.material.needsUpdate = true;
+			requestRender(false);
 		} catch {
 			// Fallback placeholder remains intact if an offline sprite fails.
 		}
@@ -915,6 +939,7 @@
 						spriteMat.map?.dispose();
 						spriteMat.map = tex;
 						spriteMat.needsUpdate = true;
+						requestRender(false);
 					})
 					.catch(() => {});
 			});
@@ -1012,6 +1037,7 @@
 			walkTargetRing.position.set(tx, 0.275, tz);
 			walkTargetRing.visible = true;
 		}
+		requestRender(true);
 	}
 
 	export function focusOnRoomCode(kode: string, moveCamera = false): void {
@@ -1022,16 +1048,19 @@
 			targetLook = { x: spec.bounds.x, y: 0.5, z: spec.bounds.z };
 			targetRadius = Math.max(12.5, Math.min(20, spec.bounds.w + 9));
 			activeCamMode = 'room';
+			requestRender(false);
 		}
 	}
 
 	export function setCameraPreset(mode: CameraMode): void {
 		activeCamMode = mode;
 		applyCameraPreset(mode, activeFloor);
+		requestRender(false);
 	}
 
 	export function adjustZoom(factor: number): void {
 		targetRadius = Math.min(54, Math.max(9, targetRadius * factor));
+		requestRender(false);
 	}
 
 	function stepWalkDirection(dx: number, dz: number, dt: number): void {
@@ -1052,11 +1081,12 @@
 			avatarPos = { x: avatarPos.x, z: nextZ };
 		}
 		avatarWaypoints = [];
+		requestRender(true);
 	}
 
 	function tick(now: number): void {
+		rafId = 0;
 		if (disposed || !renderer || !camera || !scene) return;
-		rafId = requestAnimationFrame(tick);
 
 		const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
 		lastTime = now;
@@ -1159,12 +1189,30 @@
 		}
 
 		const k = reducedMotion ? 1 : 1 - Math.exp(-dt * 9);
-		currentAzimuth += (targetAzimuth - currentAzimuth) * k;
-		currentPolar += (targetPolar - currentPolar) * k;
-		currentRadius += (targetRadius - currentRadius) * k;
-		currentLook.x += (targetLook.x - currentLook.x) * k;
-		currentLook.y += (targetLook.y - currentLook.y) * k;
-		currentLook.z += (targetLook.z - currentLook.z) * k;
+		const dAz = targetAzimuth - currentAzimuth;
+		const dPo = targetPolar - currentPolar;
+		const dRa = targetRadius - currentRadius;
+		const dLx = targetLook.x - currentLook.x;
+		const dLy = targetLook.y - currentLook.y;
+		const dLz = targetLook.z - currentLook.z;
+		const hasCameraDelta =
+			Math.abs(dAz) > 0.0006 ||
+			Math.abs(dPo) > 0.0006 ||
+			Math.abs(dRa) > 0.001 ||
+			Math.abs(dLx) > 0.001 ||
+			Math.abs(dLy) > 0.001 ||
+			Math.abs(dLz) > 0.001;
+
+		if (!isWalking && !hasCameraDelta && !needsRender && !shadowNeedsUpdate) {
+			return;
+		}
+
+		currentAzimuth += dAz * k;
+		currentPolar += dPo * k;
+		currentRadius += dRa * k;
+		currentLook.x += dLx * k;
+		currentLook.y += dLy * k;
+		currentLook.z += dLz * k;
 
 		const sinP = Math.sin(currentPolar);
 		camera.position.set(
@@ -1174,8 +1222,39 @@
 		);
 		camera.lookAt(currentLook.x, currentLook.y, currentLook.z);
 
+		if (shadowNeedsUpdate || isWalking) {
+			renderer.shadowMap.needsUpdate = true;
+			shadowNeedsUpdate = false;
+		}
 		renderer.render(scene, camera);
+		needsRender = false;
 		projectOverlayPins();
+
+		if (!readyNotified) {
+			readyNotified = true;
+			onready?.();
+		}
+
+		const stillMovingCamera =
+			Math.abs(targetAzimuth - currentAzimuth) > 0.0006 ||
+			Math.abs(targetPolar - currentPolar) > 0.0006 ||
+			Math.abs(targetRadius - currentRadius) > 0.001 ||
+			Math.abs(targetLook.x - currentLook.x) > 0.001 ||
+			Math.abs(targetLook.y - currentLook.y) > 0.001 ||
+			Math.abs(targetLook.z - currentLook.z) > 0.001;
+
+		if (
+			!disposed &&
+			(isWalking ||
+				dragging ||
+				keysDown.size > 0 ||
+				touchPadDir.dx !== 0 ||
+				touchPadDir.dz !== 0 ||
+				avatarWaypoints.length > 0 ||
+				stillMovingCamera)
+		) {
+			rafId = requestAnimationFrame(tick);
+		}
 	}
 
 	function projectOverlayPins(): void {
@@ -1183,6 +1262,7 @@
 
 		const specs = getFloorRoomsSpec(activeFloor);
 		const nextRoomPins: ProjectedRoomPin[] = [];
+		let keyParts = `${activeFloor}|${selectedRoomId ?? ''}|${hoveredRoomCode ?? ''}|${accessibilityMode ? 1 : 0}|`;
 		for (const spec of specs) {
 			projVec.set(spec.bounds.x, spec.furniture === 'auditorium' ? 2.1 : 1.75, spec.bounds.z);
 			projVec.project(camera);
@@ -1190,19 +1270,22 @@
 			const px = (projVec.x * 0.5 + 0.5) * viewW;
 			const py = (-projVec.y * 0.5 + 0.5) * viewH;
 			const dbRoom = roomsByCode.get(spec.kode_ruang);
+			const isVis = visible && px > 32 && px < viewW - 32 && py > 22 && py < viewH - 22;
+			const status = dbRoom?.status_ruang ?? 'kosong';
+			const occCount = dbRoom?.occupants?.length ?? 0;
+			keyParts += `${spec.kode_ruang}:${px.toFixed(1)},${py.toFixed(1)},${isVis ? 1 : 0},${status},${occCount};`;
 			nextRoomPins.push({
 				kode: spec.kode_ruang,
 				nama: spec.nama_ruang,
-				status: dbRoom?.status_ruang ?? 'kosong',
+				status,
 				ramahDifabel: dbRoom?.ramah_difabel ?? spec.ramah_difabel,
-				occupantCount: dbRoom?.occupants?.length ?? 0,
+				occupantCount: occCount,
 				x: px,
 				y: py,
-				visible: visible && px > 32 && px < viewW - 32 && py > 22 && py < viewH - 22,
+				visible: isVis,
 				roomId: dbRoom?.id_ruang ?? null
 			});
 		}
-		roomPins = nextRoomPins;
 
 		const nextBubbles: ProjectedBubblePin[] = [];
 		// Player avatar overhead pill (placed clearly above sprite head)
@@ -1210,13 +1293,17 @@
 		projVec.project(camera);
 		const pVis = projVec.z > -1 && projVec.z < 1;
 		const floorLabel = activeFloor === 'auditorium' ? 'Auditorium' : `Lantai ${activeFloor}`;
+		const bx = (projVec.x * 0.5 + 0.5) * viewW;
+		const by = (-projVec.y * 0.5 + 0.5) * viewH;
+		const msg = currentAvatarRoomCode ? `Di ${currentAvatarRoomCode}` : floorLabel;
+		keyParts += `|B:${bx.toFixed(1)},${by.toFixed(1)},${pVis ? 1 : 0},${msg}`;
 		nextBubbles.push({
 			id: 'self-avatar',
 			name: 'Anda',
-			message: currentAvatarRoomCode ? `Di ${currentAvatarRoomCode}` : floorLabel,
+			message: msg,
 			isSelf: true,
-			x: (projVec.x * 0.5 + 0.5) * viewW,
-			y: (-projVec.y * 0.5 + 0.5) * viewH,
+			x: bx,
+			y: by,
 			visible: pVis
 		});
 
@@ -1224,17 +1311,19 @@
 			projVec.set(occ.x, 2.85, occ.z);
 			projVec.project(camera);
 			const oVis = projVec.z > -1 && projVec.z < 1;
+			const ox = (projVec.x * 0.5 + 0.5) * viewW;
+			const oy = (-projVec.y * 0.5 + 0.5) * viewH;
+			keyParts += `;${occ.id}:${ox.toFixed(1)},${oy.toFixed(1)},${oVis ? 1 : 0}`;
 			nextBubbles.push({
 				id: occ.id,
 				name: occ.name,
 				message: occ.message,
 				isSelf: false,
-				x: (projVec.x * 0.5 + 0.5) * viewW,
-				y: (-projVec.y * 0.5 + 0.5) * viewH,
+				x: ox,
+				y: oy,
 				visible: oVis
 			});
 		}
-		bubblePins = nextBubbles;
 
 		const stairDefs: Array<{ id: 'north' | 'south'; label: string; x: number; z: number }> = [
 			{ id: 'north', label: 'Tangga Utara', x: BUILDING_FOOTPRINT.northStair.x, z: BUILDING_FOOTPRINT.northStair.z },
@@ -1247,14 +1336,21 @@
 			const sVis = projVec.z > -1 && projVec.z < 1;
 			const sx = (projVec.x * 0.5 + 0.5) * viewW;
 			const sy = (-projVec.y * 0.5 + 0.5) * viewH;
+			const vis = sVis && sx > -40 && sx < viewW + 40 && sy > -20 && sy < viewH + 20;
+			keyParts += `|S:${st.id}:${sx.toFixed(1)},${sy.toFixed(1)},${vis ? 1 : 0}`;
 			nextStairPins.push({
 				id: st.id,
 				label: st.label,
 				x: sx,
 				y: sy,
-				visible: sVis && sx > -40 && sx < viewW + 40 && sy > -20 && sy < viewH + 20
+				visible: vis
 			});
 		}
+
+		if (keyParts === lastPinKey) return;
+		lastPinKey = keyParts;
+		roomPins = nextRoomPins;
+		bubblePins = nextBubbles;
 		stairPins = nextStairPins;
 	}
 
@@ -1282,6 +1378,7 @@
 				if (hitCode !== hoveredRoomCode) {
 					hoveredRoomCode = hitCode;
 					updateRoomHighlights();
+					requestRender(false);
 				}
 			}
 			return;
@@ -1295,6 +1392,7 @@
 		}
 		targetAzimuth -= dx * 0.0065;
 		targetPolar = Math.min(1.32, Math.max(0.45, targetPolar + dy * 0.005));
+		requestRender(false);
 	}
 
 	function handlePointerUp(event: PointerEvent): void {
@@ -1381,6 +1479,7 @@
 		) {
 			if (event.code.startsWith('Arrow')) event.preventDefault();
 			keysDown.add(event.code);
+			requestRender(true);
 		} else if (nearStair && onfloorchange) {
 			if (event.code === 'KeyE' || event.code === 'PageUp') {
 				event.preventDefault();
@@ -1557,7 +1656,10 @@
 					type="button"
 					class="pad-btn"
 					aria-label="Jalan maju"
-					onpointerdown={() => (touchPadDir.dz = -1)}
+					onpointerdown={() => {
+						touchPadDir.dz = -1;
+						requestRender(true);
+					}}
 					onpointerup={() => (touchPadDir.dz = 0)}
 					onpointerleave={() => (touchPadDir.dz = 0)}
 					onclick={() => stepWalkDirection(0, -1, 0.15)}
@@ -1569,7 +1671,10 @@
 						type="button"
 						class="pad-btn"
 						aria-label="Jalan kiri"
-						onpointerdown={() => (touchPadDir.dx = -1)}
+						onpointerdown={() => {
+							touchPadDir.dx = -1;
+							requestRender(true);
+						}}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
 						onclick={() => stepWalkDirection(-1, 0, 0.15)}
@@ -1580,7 +1685,10 @@
 						type="button"
 						class="pad-btn"
 						aria-label="Jalan mundur"
-						onpointerdown={() => (touchPadDir.dz = 1)}
+						onpointerdown={() => {
+							touchPadDir.dz = 1;
+							requestRender(true);
+						}}
 						onpointerup={() => (touchPadDir.dz = 0)}
 						onpointerleave={() => (touchPadDir.dz = 0)}
 						onclick={() => stepWalkDirection(0, 1, 0.15)}
@@ -1591,7 +1699,10 @@
 						type="button"
 						class="pad-btn"
 						aria-label="Jalan kanan"
-						onpointerdown={() => (touchPadDir.dx = 1)}
+						onpointerdown={() => {
+							touchPadDir.dx = 1;
+							requestRender(true);
+						}}
 						onpointerup={() => (touchPadDir.dx = 0)}
 						onpointerleave={() => (touchPadDir.dx = 0)}
 						onclick={() => stepWalkDirection(1, 0, 0.15)}
