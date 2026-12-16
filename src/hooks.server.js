@@ -16,7 +16,9 @@ export const handle = async ({ event, resolve }) => {
 					peran: user.peran,
 					prodi: user.prodi,
 					xp: user.xp ?? 0,
-					avatar_config: user.avatar_config ?? null
+					avatar_config: user.avatar_config ?? null,
+					sudah_walkthrough: Boolean(user.sudah_walkthrough),
+					walkthrough_pages: Array.isArray(user.walkthrough_pages) ? user.walkthrough_pages : []
 				};
 			} else {
 				event.cookies.delete(COOKIE_SESI, { path: '/' });
