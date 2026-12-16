@@ -181,10 +181,20 @@
 					required
 				/>
 
-				<label class="toggle-row">
-					<input type="checkbox" bind:checked={showPassword} />
-					<span>Tampilkan password</span>
-				</label>
+				<div class="password-aux-row">
+					<label class="toggle-row">
+						<input type="checkbox" bind:checked={showPassword} />
+						<span>Tampilkan password</span>
+					</label>
+					{#if data.hasPassword}
+						<a
+							href={`/lupa-password?email=${encodeURIComponent(data.profile.email)}`}
+							class="forgot-link"
+						>
+							Lupa password?
+						</a>
+					{/if}
+				</div>
 
 				<button type="submit" class="btn btn-primary submit-btn" disabled={savingPassword}>
 					{savingPassword
@@ -426,6 +436,28 @@
 		width: 18px;
 		height: 18px;
 		accent-color: var(--brand-cobalt);
+	}
+
+	.password-aux-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+
+	.forgot-link {
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--brand-cobalt);
+		text-decoration: none;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.forgot-link:hover {
+		text-decoration: underline;
 	}
 
 	.submit-btn {

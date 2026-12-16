@@ -153,6 +153,19 @@ async function migrate() {
 		)
 	`;
 
+	await sql`
+		CREATE TABLE IF NOT EXISTS kode_otp (
+			id_otp SERIAL PRIMARY KEY,
+			id_pengguna INTEGER NOT NULL REFERENCES pengguna(id_pengguna) ON DELETE CASCADE,
+			tujuan VARCHAR(32) NOT NULL DEFAULT 'reset_password',
+			kode_hash VARCHAR(64) NOT NULL,
+			jumlah_percobaan SMALLINT NOT NULL DEFAULT 0,
+			berlaku_sampai TIMESTAMPTZ NOT NULL,
+			digunakan_pada TIMESTAMPTZ,
+			dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+		)
+	`;
+
 	const legacyCodes = [
 		'A10-101',
 		'A10-102',

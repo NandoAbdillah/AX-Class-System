@@ -13,7 +13,8 @@ import { isValidEmail, normalizeEmail } from '#lib/server/validators.js';
 export function load({ url }) {
 	return {
 		googleEnabled: isGoogleAuthConfigured(),
-		oauthError: mapGoogleError(url.searchParams.get('error'))
+		oauthError: mapGoogleError(url.searchParams.get('error')),
+		resetSuccess: url.searchParams.get('reset') === '1'
 	};
 }
 

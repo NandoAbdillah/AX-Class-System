@@ -1,7 +1,8 @@
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { sql } from './db.js';
 
 export const COOKIE_SESI = 'ax_sesi';
+export const COOKIE_RESET = 'ax_reset_token';
 
 /** @param {string} hex */
 function hexToBytes(hex) {
@@ -165,4 +166,170 @@ export async function hapusAkunPengguna(id_pengguna) {
 	});
 
 	return deleted;
+}
+
+/**
+ * @param {number} id_pengguna
+ * @param {string} kode
+ */
+function hashOtp(id_pengguna, kode) {
+	return createHash('sha256').update(`${id_pengguna}:${kode}`).digest('hex');
+}
+
+/** @param {number} id_pengguna */
+export async function buatOtpResetPassword(id_pengguna) {
+	const [latest] = await sql`
+		SELECT dibuat_pada
+		FROM kode_otp
+		WHERE id_pengguna = ${id_pengguna}
+		  AND tujuan = 'reset_password'
+		  AND digunakan_pada IS NULL
+		ORDER BY dibuat_pada DESC
+		LIMIT 1
+	`;
+
+	if (latest?.dibuat_pada) {
+		const elapsedSec = (Date.now() - new Date(latest.dibuat_pada).getTime()) / 1000;
+		if (elapsedSec < 60) {
+			return { kode: null, cooldownSeconds: Math.ceil(60 - elapsedSec) };
+		}
+	}
+
+	const kode = String(randomInt(100000, 1000000));
+	const kodeHash = hashOtp(id_pengguna, kode);
+	const berlakuSampai = new Date(Date.now() + 10 * 60 * 1000);
+
+	await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		await q`
+			UPDATE kode_otp
+			SET digunakan_pada = now()
+			WHERE id_pengguna = ${id_pengguna}
+			  AND tujuan = 'reset_password'
+			  AND digunakan_pada IS NULL
+		`;
+		await q`
+			INSERT INTO kode_otp (id_pengguna, tujuan, kode_hash, berlaku_sampai)
+			VALUES (${id_pengguna}, 'reset_password', ${kodeHash}, ${berlakuSampai})
+		`;
+	});
+
+	return { kode, cooldownSeconds: 0 };
+}
+
+/** @param {string} raw */
+function hashToken(raw) {
+	return createHash('sha256').update(raw).digest('hex');
+}
+
+/**
+ * @param {{ id_pengguna: number; kode: string }} params
+ */
+export async function verifikasiOtpResetPassword({ id_pengguna, kode }) {
+	const [otp] = await sql`
+		SELECT id_otp, kode_hash, jumlah_percobaan
+		FROM kode_otp
+		WHERE id_pengguna = ${id_pengguna}
+		  AND tujuan = 'reset_password'
+		  AND digunakan_pada IS NULL
+		  AND berlaku_sampai > now()
+		ORDER BY dibuat_pada DESC
+		LIMIT 1
+	`;
+
+	if (!otp || otp.jumlah_percobaan >= 5) {
+		return {
+			ok: false,
+			error: 'Kode OTP tidak valid atau sudah kedaluwarsa. Silakan minta kode baru.'
+		};
+	}
+
+	const expectedHash = hashOtp(id_pengguna, kode);
+	const storedBuf = Buffer.from(String(otp.kode_hash), 'hex');
+	const computedBuf = Buffer.from(expectedHash, 'hex');
+	const matched = storedBuf.length === computedBuf.length && timingSafeEqual(storedBuf, computedBuf);
+
+	if (!matched) {
+		await sql`
+			UPDATE kode_otp
+			SET jumlah_percobaan = jumlah_percobaan + 1
+			WHERE id_otp = ${otp.id_otp}
+		`;
+		return {
+			ok: false,
+			error: 'Kode OTP salah. Periksa kembali 6 digit kode Anda.'
+		};
+	}
+
+	const token = randomBytes(24).toString('hex');
+	const tokenHash = hashToken(token);
+	const berlakuSampai = new Date(Date.now() + 10 * 60 * 1000);
+
+	await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		await q`
+			UPDATE kode_otp
+			SET digunakan_pada = now()
+			WHERE id_otp = ${otp.id_otp}
+			   OR (id_pengguna = ${id_pengguna} AND tujuan = 'reset_token' AND digunakan_pada IS NULL)
+		`;
+		await q`
+			INSERT INTO kode_otp (id_pengguna, tujuan, kode_hash, berlaku_sampai)
+			VALUES (${id_pengguna}, 'reset_token', ${tokenHash}, ${berlakuSampai})
+		`;
+	});
+
+	return { ok: true, token };
+}
+
+/** @param {string | undefined | null} token */
+export async function ambilUserDariTokenReset(token) {
+	if (!token) return null;
+	const tokenHash = hashToken(token);
+	const [row] = await sql`
+		SELECT o.id_otp, u.id_pengguna, u.email, u.nama_lengkap
+		FROM kode_otp o
+		JOIN pengguna u ON u.id_pengguna = o.id_pengguna
+		WHERE o.tujuan = 'reset_token'
+		  AND o.kode_hash = ${tokenHash}
+		  AND o.digunakan_pada IS NULL
+		  AND o.berlaku_sampai > now()
+		  AND COALESCE(u.is_banned, FALSE) = FALSE
+		ORDER BY o.dibuat_pada DESC
+		LIMIT 1
+	`;
+	return row ?? null;
+}
+
+/**
+ * @param {{ token: string | undefined | null; password_hash: string }} params
+ */
+export async function simpanPasswordDariTokenReset({ token, password_hash }) {
+	const record = await ambilUserDariTokenReset(token);
+	if (!record) {
+		return {
+			ok: false,
+			error: 'Sesi reset password sudah kedaluwarsa. Silakan ulangi verifikasi OTP.'
+		};
+	}
+
+	await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		await q`
+			UPDATE kode_otp
+			SET digunakan_pada = now()
+			WHERE id_otp = ${record.id_otp}
+		`;
+		await q`
+			UPDATE pengguna
+			SET password_hash = ${password_hash}
+			WHERE id_pengguna = ${record.id_pengguna}
+		`;
+		await q`
+			DELETE FROM sesi_login
+			WHERE id_pengguna = ${record.id_pengguna}
+		`;
+	});
+
+	return { ok: true };
 }

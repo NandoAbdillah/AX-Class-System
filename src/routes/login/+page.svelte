@@ -25,6 +25,10 @@
 			<div class="alert alert-error" role="alert">{form.error}</div>
 		{:else if data.oauthError}
 			<div class="alert alert-error" role="alert">{data.oauthError}</div>
+		{:else if data.resetSuccess}
+			<div class="alert alert-success" role="status">
+				Password berhasil diatur ulang. Silakan masuk dengan password baru Anda.
+			</div>
 		{/if}
 
 		{#if data.googleEnabled}
@@ -87,10 +91,13 @@
 				required
 			/>
 
-			<label class="toggle-row">
-				<input type="checkbox" bind:checked={showPassword} />
-				<span>Tampilkan password</span>
-			</label>
+			<div class="login-aux-row">
+				<label class="toggle-row">
+					<input type="checkbox" bind:checked={showPassword} />
+					<span>Tampilkan password</span>
+				</label>
+				<a href="/lupa-password" class="forgot-link">Lupa password?</a>
+			</div>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
 				{loading ? 'Memproses...' : 'Masuk'}
@@ -116,6 +123,28 @@
 		color: var(--text-secondary);
 		min-height: 44px;
 		width: fit-content;
+	}
+
+	.login-aux-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		flex-wrap: wrap;
+	}
+
+	.forgot-link {
+		font-size: 0.86rem;
+		font-weight: 600;
+		color: var(--brand-cobalt);
+		text-decoration: none;
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.forgot-link:hover {
+		text-decoration: underline;
 	}
 
 	.toggle-row input {

@@ -83,6 +83,9 @@ export const actions = {
 		const konfirmasi_password = String(formData.get('profil-konfirmasi-password') ?? '');
 
 		if (account.password_hash) {
+			if (!password_lama) {
+				return fail(400, { section: 'password', error: 'Password saat ini wajib diisi.' });
+			}
 			if (!verifyPassword(password_lama, account.password_hash)) {
 				return fail(400, { section: 'password', error: 'Password saat ini tidak sesuai.' });
 			}
