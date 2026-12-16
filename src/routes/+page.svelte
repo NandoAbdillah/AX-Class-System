@@ -5,30 +5,21 @@
 	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
-	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
-	import type { AvatarConfig } from '#lib/studio/types.ts';
+	import { AVATAR_PRESETS, campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
 
 	let { data } = $props();
 
-	type StageMode = '3d' | 'iso';
+	type StageTab = FloorKey | '3d';
 
-	let stageMode = $state<StageMode>('iso');
-	let previewFloor = $state<FloorKey>('1');
+	let activeTab = $state<StageTab>('1');
+	let selectedPreviewRoomId = $state<number | null>(null);
 	let previewA11y = $state(false);
 	let avatarModalOpen = $state(false);
-	let localAvatar = $state<Partial<AvatarConfig> | Record<string, unknown> | null>(null);
 	let avatarInsideRoom = $state<TwinRoom | null>(null);
-	let selectedPreviewRoomId = $state<number | null>(null);
-
-	const effectiveAvatar = $derived(data.user?.avatar_config ?? localAvatar ?? DEFAULT_AVATAR);
-
-	onMount(() => {
-		try {
-			const raw = localStorage.getItem('lyfeeax-avatar');
-			if (raw) localAvatar = JSON.parse(raw);
-		} catch {}
-	});
+	let dioramaRef = $state<ReturnType<typeof FloorDiorama3D> | null>(null);
+	let heroEl = $state<HTMLElement | null>(null);
+	let motionAnimate: ((el: Element, keyframes: Record<string, unknown>, opts?: Record<string, unknown>) => unknown) | null = null;
 
 	const rooms = $derived((data.rooms ?? []) as TwinRoom[]);
 	const openCount = $derived(rooms.filter((r) => r.status_ruang === 'kosong').length);
@@ -42,12 +33,15 @@
 			.slice(0, 5)
 	);
 
-	const PREVIEW_FLOORS: { id: FloorKey; label: string }[] = [
-		{ id: '1', label: 'Lantai 1' },
-		{ id: '2', label: 'Lantai 2' },
-		{ id: '3', label: 'Lantai 3' },
-		{ id: '4', label: 'Lantai 4' },
-		{ id: 'auditorium', label: 'Auditorium' }
+	const effectiveAvatar = $derived(campusUi.avatarConfig);
+
+	const HERO_FLOORS: { id: StageTab; code: string; label: string }[] = [
+		{ id: '1', code: '01', label: 'LANTAI 1' },
+		{ id: '2', code: '02', label: 'LANTAI 2' },
+		{ id: '3', code: '03', label: 'LANTAI 3' },
+		{ id: '4', code: '04', label: 'LANTAI 4' },
+		{ id: 'auditorium', code: 'AUD', label: 'AUDITORIUM' },
+		{ id: '3d', code: '3D', label: 'EKSTERIOR' }
 	];
 
 	const CATEGORY_LABELS: Record<string, string> = {
@@ -57,12 +51,65 @@
 		cari_tim: 'Cari Tim'
 	};
 
-	function floorOpenCount(floorId: FloorKey): number {
+	const activeFloorLabel = $derived(
+		HERO_FLOORS.find((f) => f.id === activeTab)?.label ?? 'LANTAI 1'
+	);
+	const activeFloorIndex = $derived(
+		Math.max(0, HERO_FLOORS.findIndex((f) => f.id === activeTab))
+	);
+	const ARC_STOPS = [
+		{ x: 64, y: 40 },
+		{ x: 40, y: 112 },
+		{ x: 26, y: 184 },
+		{ x: 26, y: 256 },
+		{ x: 40, y: 328 },
+		{ x: 64, y: 396 }
+	];
+	const activeArcPoint = $derived(ARC_STOPS[activeFloorIndex] ?? ARC_STOPS[0]);
+
+	function floorOpenCount(floorId: StageTab): number {
+		if (floorId === '3d') return openCount;
 		const subset =
 			floorId === 'auditorium'
 				? rooms.filter((r) => r.tipe_ruang === 'auditorium')
 				: rooms.filter((r) => String(r.lantai) === floorId);
 		return subset.filter((r) => r.status_ruang === 'kosong').length;
+	}
+
+	function shouldReduceMotion(): boolean {
+		if (campusUi.a11yStopMotion) return true;
+		if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			return true;
+		}
+		return false;
+	}
+
+	function triggerFloorSelect(floorId: StageTab, btn?: HTMLButtonElement | null) {
+		activeTab = floorId;
+		avatarInsideRoom = null;
+		if (btn && motionAnimate && !shouldReduceMotion()) {
+			motionAnimate(
+				btn,
+				{ scale: [0.94, 1.04, 1], x: [0, 6, 0] },
+				{ duration: 0.34 }
+			);
+		}
+	}
+
+	function triggerPresetSelect(presetId: string, btn?: HTMLButtonElement | null) {
+		campusUi.selectPreset(presetId);
+		if (btn && motionAnimate && !shouldReduceMotion()) {
+			motionAnimate(
+				btn,
+				{ scale: [0.92, 1.07, 1], y: [2, -4, 0] },
+				{ duration: 0.36 }
+			);
+		}
+	}
+
+	function handleHeroAccessibility() {
+		previewA11y = !previewA11y;
+		campusUi.a11yPanelOpen = true;
 	}
 
 	function openRoomInTwin(room: TwinRoom) {
@@ -91,165 +138,376 @@
 	function labelStatus(status: string): string {
 		return status.replaceAll('_', ' ');
 	}
+
+	let lastHomeActionSeq = 0;
+	$effect(() => {
+		const pending = campusUi.pendingAction;
+		if (!pending || pending.seq === lastHomeActionSeq) return;
+		lastHomeActionSeq = pending.seq;
+		const act = pending.action;
+		if (act.type === 'focus_floor') {
+			activeTab = act.floor;
+		} else if (act.type === 'focus_room') {
+			const match = rooms.find((r) => r.kode_ruang === act.kode_ruang);
+			if (match) {
+				activeTab = match.tipe_ruang === 'auditorium' ? 'auditorium' : (String(match.lantai) as StageTab);
+				selectedPreviewRoomId = match.id_ruang;
+				dioramaRef?.focusOnRoomCode(match.kode_ruang, false);
+			}
+		} else if (act.type === 'toggle_a11y') {
+			previewA11y = act.enabled ?? !previewA11y;
+		} else if (act.type === 'open_avatar_customizer') {
+			avatarModalOpen = true;
+		}
+	});
+
+	onMount(() => {
+		if (data?.user?.avatar_config) {
+			campusUi.setAvatar(data.user.avatar_config, false);
+		}
+
+		let revertGsap: (() => void) | undefined;
+		let alive = true;
+
+		(async () => {
+			try {
+				const [{ gsap }, { ScrollTrigger }, motionPkg] = await Promise.all([
+					import('gsap'),
+					import('gsap/ScrollTrigger'),
+					import('motion')
+				]);
+				if (!alive) return;
+
+				motionAnimate = motionPkg.animate as typeof motionAnimate;
+				if (shouldReduceMotion() || !heroEl) return;
+
+				gsap.registerPlugin(ScrollTrigger);
+				const ctx = gsap.context(() => {
+					gsap.from('.gsap-hero-item', {
+						y: 18,
+						opacity: 0,
+						duration: 0.55,
+						stagger: 0.06,
+						ease: 'power3.out',
+						clearProps: 'transform,opacity'
+					});
+
+					gsap.from('.gsap-floor-node', {
+						x: -14,
+						opacity: 0,
+						duration: 0.45,
+						stagger: 0.04,
+						ease: 'power2.out',
+						clearProps: 'transform,opacity'
+					});
+
+					gsap.from('.gsap-reveal-band', {
+						y: 22,
+						opacity: 0,
+						duration: 0.52,
+						stagger: 0.1,
+						ease: 'power2.out',
+						clearProps: 'transform,opacity',
+						scrollTrigger: {
+							trigger: '.quality-band',
+							start: 'top 86%',
+							once: true
+						}
+					});
+				}, heroEl.parentElement ?? undefined);
+
+				revertGsap = () => ctx.revert();
+			} catch {
+				// Graceful fallback when animation modules fail to load.
+			}
+		})();
+
+		return () => {
+			alive = false;
+			revertGsap?.();
+		};
+	});
 </script>
 
 <svelte:head>
 	<title>LyfeeAX | Virtual Campus Twin Gedung A10 UNESA</title>
 	<meta
 		name="description"
-		content="Denah potongan isometric Gedung A10 Teknik Informatika UNESA: pantau kelas kosong realtime, QR check-in avatar, AX Feed, booking ruang bebas bentrok, dan sewa Auditorium."
+		content="Denah interaktif Gedung A10 Teknik Informatika UNESA: pantau kelas kosong realtime, QR check-in avatar Chibi, AX Feed, asisten suara AI, dan aksesibilitas lengkap."
 	/>
 </svelte:head>
 
-<div class="home-shell container">
+<div class="campus-home">
 	{#if data.dbError}
-		<div class="alert alert-error home-alert" role="alert">{data.dbError}</div>
+		<div class="container home-alert-wrap">
+			<div class="alert alert-error" role="alert">{data.dbError}</div>
+		</div>
 	{/if}
 
-	<section class="hero-header" aria-labelledby="hero-heading">
-		<div class="hero-copy">
-			<h1 id="hero-heading">Virtual Gedung A10 Teknik Informatika Unesa</h1>
-			<p class="hero-lead">
-				Jelajahi Gedung A10 dalam peta 3D interaktif bersama avatar Chibi, pantau ketersediaan kelas
-				lantai 1 sampai 4 secara langsung, lakukan check-in QR, atau ajukan kelas pengganti.
-			</p>
+	<section bind:this={heroEl} class="hero-stage-shell" aria-labelledby="hero-heading">
+		<div class="hero-ambient" aria-hidden="true"></div>
 
-			<div class="hero-actions">
-				<a href="/studio" class="btn btn-primary">Buka Peta A10</a>
-				<a href="/booking" class="btn btn-outline">Kelola Jadwal & Sewa</a>
+		<div class="hero-grid hero-wide-container">
+			<!-- Left Orbital Floor Compass -->
+			<nav class="floor-arc-rail" aria-label="Pilih lantai Gedung A10">
+				<svg class="floor-arc-svg" viewBox="0 0 88 430" aria-hidden="true">
+					<path
+						d="M72 22 C16 122, 16 308, 72 408"
+						fill="none"
+						stroke="var(--border-strong)"
+						stroke-width="1.4"
+						opacity="0.65"
+					/>
+					<path
+						d="M72 22 C24 108, 18 220, 28 292"
+						fill="none"
+						stroke="var(--accent-terracotta)"
+						stroke-width="2"
+						opacity="0.72"
+					/>
+					<circle
+						cx={activeArcPoint.x}
+						cy={activeArcPoint.y}
+						r="10"
+						fill="var(--accent-terracotta-soft)"
+						stroke="var(--accent-terracotta)"
+						stroke-width="1.5"
+					/>
+					<circle
+						cx={activeArcPoint.x}
+						cy={activeArcPoint.y}
+						r="4.2"
+						fill="var(--accent-terracotta)"
+					/>
+				</svg>
+
+				<div class="floor-arc-nodes">
+					{#each HERO_FLOORS as fl (fl.id)}
+						{@const isActive = activeTab === fl.id}
+						<button
+							type="button"
+							class="floor-arc-btn gsap-floor-node"
+							class:is-active={isActive}
+							aria-pressed={isActive}
+							onclick={(e) => triggerFloorSelect(fl.id, e.currentTarget)}
+						>
+							<span class="floor-arc-icon" aria-hidden="true">
+								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55">
+									<polygon points="12,3 21,8 12,13 3,8" />
+									<polyline points="3,13 12,18 21,13" />
+									<polyline points="3,17 12,22 21,17" />
+								</svg>
+							</span>
+							<span class="floor-arc-meta">
+								<span class="floor-arc-code font-mono">
+									{#if isActive}
+										{fl.code}
+									{:else if fl.id === 'auditorium' || fl.id === '3d'}
+										{fl.label}
+									{:else}
+										{fl.code}
+									{/if}
+								</span>
+								{#if isActive}
+									<span class="floor-arc-label">{fl.label} (AKTIF)</span>
+									<span class="floor-arc-state font-mono">{floorOpenCount(fl.id)} KOSONG</span>
+								{:else if fl.id !== 'auditorium' && fl.id !== '3d'}
+									<span class="floor-arc-sub">{floorOpenCount(fl.id)} kosong</span>
+								{/if}
+							</span>
+						</button>
+					{/each}
+				</div>
+			</nav>
+
+			<!-- Center-Left Monumental Typography Lockup -->
+			<div class="hero-lockup">
+				<svg class="hero-crosshair" viewBox="0 0 380 260" aria-hidden="true">
+					<line x1="0" y1="68" x2="360" y2="68" stroke="currentColor" stroke-width="0.9" />
+					<line x1="0" y1="224" x2="340" y2="224" stroke="currentColor" stroke-width="0.9" />
+					<line x1="186" y1="0" x2="186" y2="255" stroke="currentColor" stroke-width="0.9" />
+					<circle cx="186" cy="146" r="102" fill="none" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 5" />
+				</svg>
+
+				<span class="coord-stamp font-mono gsap-hero-item">[ A10 ]</span>
+				<h1 id="hero-heading" class="hero-monument gsap-hero-item">
+					<span>LYFEE</span>
+					<span>IN A10</span>
+				</h1>
+				<p class="hero-kicker gsap-hero-item">VIRTUAL CAMPUS &amp; STUDENT LIFE</p>
+				<div class="hero-bracket-tag gsap-hero-item">
+					<span>TEKNIK INFORMATIKA UNESA</span>
+				</div>
+				<p class="hero-lead gsap-hero-item">
+					Jelajahi Gedung A10 secara 3D bersama karakter Chibi, pantau kelas real-time, dan
+					gunakan asisten suara interaktif Bahasa Indonesia.
+				</p>
+
+				<div class="hero-cta-row gsap-hero-item">
+					<a href="/studio" class="cta-amber">
+						<span>MASUK &amp; JELAJAHI</span>
+						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<path d="M3 8h10M9 4l4 4-4 4" stroke-linecap="round" stroke-linejoin="round" />
+						</svg>
+					</a>
+					<button
+						type="button"
+						class="cta-cobalt"
+						class:is-on={previewA11y}
+						aria-pressed={previewA11y}
+						onclick={handleHeroAccessibility}
+					>
+						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+							<circle cx="11" cy="4.5" r="2" />
+							<path d="M9 9.5h5l1.5 5H20" stroke-linecap="round" stroke-linejoin="round" />
+							<path d="M13 14.5a4.5 4.5 0 1 1-4.5-4.5" stroke-linecap="round" />
+						</svg>
+						<span>AKSESIBILITAS</span>
+					</button>
+				</div>
+			</div>
+
+			<!-- Center-Right Borderless 3D Architectural Diorama & Live Telemetry HUD -->
+			<div class="hero-diorama-wrap gsap-hero-item">
+				<div class="hero-diorama-glow" aria-hidden="true"></div>
+
+				<aside class="telemetry-hud" aria-label="Telemetri langsung Gedung A10">
+					<h2 class="telemetry-hud__title font-mono">LIVE CAMPUS TELEMETRY</h2>
+					<ul class="telemetry-hud__list">
+						<li>
+							<span class="tel-dot tel-dot--open" aria-hidden="true"></span>
+							<span class="font-mono">{openCount} KELAS KOSONG (LIVE)</span>
+							<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+								<rect x="3" y="4" width="14" height="11" rx="1.5" />
+								<path d="M7 18h6M10 15v3" />
+							</svg>
+						</li>
+						<li>
+							<span class="tel-dot tel-dot--busy" aria-hidden="true"></span>
+							<span class="font-mono">{activeCheckinCount} MAHASISWA ONLINE</span>
+							<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+								<circle cx="7.5" cy="6.5" r="2.5" />
+								<circle cx="13.5" cy="7.5" r="2" />
+								<path d="M3 16c0-2.4 2-4 4.5-4s4.5 1.6 4.5 4M12 16c.2-1.8 1.6-3 3.4-3 1.4 0 2.4.9 2.6 2.3" />
+							</svg>
+						</li>
+						<li>
+							<span class="tel-dot tel-dot--a11y" aria-hidden="true"></span>
+							<span class="font-mono">{accessibleRooms.length} AKSES RAMAH DISABILITAS</span>
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+								<circle cx="11" cy="4.5" r="2" />
+								<path d="M9 9.5h5l1.5 5H20" stroke-linecap="round" stroke-linejoin="round" />
+								<path d="M13 14.5a4.5 4.5 0 1 1-4.5-4.5" stroke-linecap="round" />
+							</svg>
+						</li>
+					</ul>
+				</aside>
+
+				<div class="hero-3d-frame">
+					{#if activeTab === '3d'}
+						<Campus3DExplorer
+							{rooms}
+							initialAvatar={effectiveAvatar}
+							isLoggedIn={Boolean(data.user)}
+							onselectroom={openRoomInTwin}
+						/>
+					{:else}
+						<FloorDiorama3D
+							bind:this={dioramaRef}
+							{rooms}
+							activeFloor={activeTab}
+							selectedRoomId={selectedPreviewRoomId}
+							accessibilityMode={previewA11y}
+							avatarConfig={effectiveAvatar}
+							heroMode={true}
+							compact={false}
+							onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
+							onavatarroomchange={(room) => (avatarInsideRoom = room)}
+							onfloorchange={(next) => (activeTab = next)}
+						/>
+					{/if}
+				</div>
+
+				<div class="presence-hud" role="status">
+					<span class="presence-dot" aria-hidden="true"></span>
+					{#if avatarInsideRoom}
+						<span>Anda di <strong class="font-mono">{avatarInsideRoom.kode_ruang}</strong></span>
+						<button
+							type="button"
+							class="presence-open-btn"
+							onclick={() => openRoomInTwin(avatarInsideRoom!)}
+						>
+							Buka Ruang
+						</button>
+					{:else}
+						<span>Posisi Avatar ({activeFloorLabel})</span>
+					{/if}
+				</div>
 			</div>
 		</div>
 
-		<dl class="hero-facts" aria-label="Status langsung Gedung A10">
-			<div class="fact-item">
-				<dt>Ruang Kosong Saat Ini</dt>
-				<dd class="font-mono">{openCount} / {rooms.length}</dd>
-			</div>
-			<div class="fact-item">
-				<dt>Mahasiswa Check-in</dt>
-				<dd class="font-mono">{activeCheckinCount}</dd>
-			</div>
-			<div class="fact-item">
-				<dt>Ruang Ramah Kursi Roda</dt>
-				<dd class="font-mono">{accessibleRooms.length}</dd>
-			</div>
-		</dl>
-	</section>
+		<!-- Bottom Sculpted Trapezoidal Chibi Dock & Controls Strip -->
+		<div class="hero-bottom hero-wide-container gsap-hero-item">
+			<div class="avatar-dock-shell" role="region" aria-label="Pemilih karakter Chibi mahasiswa">
+				<div class="avatar-dock">
+					<span class="avatar-dock__label">PILIH AVATAR CHIBI KAMU:</span>
 
-	<section class="hero-stage" aria-label="Panggung Interaktif Gedung A10">
-		<div class="stage-mode-bar">
-			<div class="mode-tabs" role="tablist" aria-label="Mode Peta Beranda">
-				<button
-					type="button"
-					role="tab"
-					class="mode-tab"
-					class:is-active={stageMode === 'iso'}
-					aria-selected={stageMode === 'iso'}
-					onclick={() => (stageMode = 'iso')}
-				>
-					Diorama Lantai 3D
-				</button>
-				<button
-					type="button"
-					role="tab"
-					class="mode-tab"
-					class:is-active={stageMode === '3d'}
-					aria-selected={stageMode === '3d'}
-					onclick={() => (stageMode = '3d')}
-				>
-					Eksterior 3D A10
-				</button>
-			</div>
-
-			{#if stageMode === 'iso'}
-				<div class="stage-toolbar">
-					<div class="floor-pills" role="tablist" aria-label="Pratinjau lantai Gedung A10">
-						{#each PREVIEW_FLOORS as fl (fl.id)}
+					<div class="avatar-dock__presets">
+						{#each AVATAR_PRESETS as preset (preset.id)}
+							{@const isSelected = campusUi.activePresetId === preset.id}
 							<button
 								type="button"
-								role="tab"
-								class="floor-pill"
-								class:is-active={previewFloor === fl.id}
-								aria-selected={previewFloor === fl.id}
-								onclick={() => (previewFloor = fl.id)}
+								class="avatar-preset-btn"
+								class:is-selected={isSelected}
+								aria-pressed={isSelected}
+								onclick={(e) => triggerPresetSelect(preset.id, e.currentTarget)}
 							>
-								<span>{fl.label}</span>
-								<span class="floor-pill__count font-mono">{floorOpenCount(fl.id)}</span>
+								<span class="preset-pedestal" aria-hidden="true"></span>
+								<span class="preset-portrait">
+									<ChibiMiniAvatar config={preset.config} size={56} cropBust={true} eager={true} />
+								</span>
+								<span class="avatar-preset-name">{preset.label}</span>
 							</button>
 						{/each}
 					</div>
 
 					<button
 						type="button"
-						role="switch"
-						class="a11y-toggle"
-						class:is-on={previewA11y}
-						aria-checked={previewA11y}
-						onclick={() => (previewA11y = !previewA11y)}
-					>
-						Jalur Inklusi
-					</button>
-
-					<button
-						type="button"
-						class="a11y-toggle"
+						class="dock-customize-btn"
 						onclick={() => (avatarModalOpen = true)}
 					>
-						Kustomisasi Avatar
+						<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+							<path d="M13.5 3.5l3 3-9.5 9.5H4v-3l9.5-9.5Z" stroke-linejoin="round" />
+						</svg>
+						<span>Kustomisasi</span>
 					</button>
 				</div>
-			{:else}
-				<p class="stage-mode-note font-mono">
-					Eksterior Gedung A10 Teknik Informatika UNESA
-				</p>
-			{/if}
-		</div>
 
-		{#if stageMode === '3d'}
-			<Campus3DExplorer
-				{rooms}
-				initialAvatar={effectiveAvatar}
-				isLoggedIn={Boolean(data.user)}
-				onselectroom={openRoomInTwin}
-			/>
-		{:else}
-			<div class="diorama-wrap">
-				<FloorDiorama3D
-					{rooms}
-					activeFloor={previewFloor}
-					selectedRoomId={selectedPreviewRoomId}
-					accessibilityMode={previewA11y}
-					avatarConfig={effectiveAvatar}
-					compact={false}
-					onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
-					onavatarroomchange={(room) => (avatarInsideRoom = room)}
-					onfloorchange={(next) => (previewFloor = next)}
-				/>
-			</div>
-
-			<div class="stage-footer">
-				<div class="presence-inline" role="status">
-					<span class="presence-dot" aria-hidden="true"></span>
-					{#if avatarInsideRoom}
-						<span>
-							Avatar di <strong class="font-mono">{avatarInsideRoom.kode_ruang}</strong> ({avatarInsideRoom.nama_ruang})
-						</span>
-						<button
-							type="button"
-							class="btn btn-primary btn-sm"
-							onclick={() => openRoomInTwin(avatarInsideRoom!)}
-						>
-							Buka Ruang
-						</button>
-					{:else}
-						<span>
-							Avatar di koridor Lantai {previewFloor === 'auditorium' ? '4' : previewFloor}. Gunakan
-							<kbd class="font-mono">WASD</kbd>, tombol arah, atau klik ruangan/koridor untuk berjalan.
-						</span>
-					{/if}
+				<div class="dock-telemetry-rail font-mono">
+					<span><i class="tel-dot tel-dot--open" aria-hidden="true"></i> {openCount} KELAS KOSONG (LIVE)</span>
+					<span><i class="tel-dot tel-dot--busy" aria-hidden="true"></i> {activeCheckinCount} MAHASISWA ONLINE</span>
+					<span><i class="tel-dot tel-dot--a11y" aria-hidden="true"></i> {accessibleRooms.length} AKSES RAMAH DISABILITAS</span>
 				</div>
 			</div>
-		{/if}
+
+			<div class="hero-bottom-right">
+				<button
+					type="button"
+					class="corner-a11y-btn"
+					onclick={() => (campusUi.a11yPanelOpen = true)}
+				>
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+						<circle cx="11" cy="4.5" r="2" />
+						<path d="M9 9.5h5l1.5 5H20" stroke-linecap="round" stroke-linejoin="round" />
+						<path d="M13 14.5a4.5 4.5 0 1 1-4.5-4.5" stroke-linecap="round" />
+					</svg>
+					<span>AKSESIBILITAS</span>
+				</button>
+				<div class="orbit-hint font-mono">
+					ORBIT 360° · ZOOM · WASD KONTROL
+				</div>
+			</div>
+		</div>
 	</section>
 
 	<AvatarCustomizerModal
@@ -258,445 +516,677 @@
 		isLoggedIn={Boolean(data.user)}
 		onclose={() => (avatarModalOpen = false)}
 		onsaved={(cfg) => {
-			localAvatar = cfg;
+			campusUi.setAvatar(cfg, true);
 		}}
 	/>
 
-	<section class="quality-band defer-paint" aria-labelledby="rated-heading">
-		<div class="rated-column">
-			<div class="section-head">
-				<div>
-					<h2 id="rated-heading">Rekomendasi Ruang Berdasarkan Ulasan Fasilitas</h2>
-					<p class="section-sub">
-						Peringkat dihitung otomatis dari penilaian kondisi AC, proyektor, dan kenyamanan ruang
-						setelah sesi kuliah selesai.
-					</p>
+	<div class="home-below container">
+		<section class="quality-band defer-paint" aria-labelledby="rated-heading">
+			<div class="rated-column gsap-reveal-band">
+				<div class="section-head">
+					<div>
+						<h2 id="rated-heading">Rekomendasi Ruang Berdasarkan Ulasan Fasilitas</h2>
+						<p class="section-sub">
+							Peringkat dihitung otomatis dari penilaian kondisi AC, proyektor, dan kenyamanan ruang
+							setelah sesi kuliah selesai.
+						</p>
+					</div>
+					<a href="/studio" class="text-link">Beri Ulasan di Peta A10</a>
 				</div>
-				<a href="/studio" class="text-link">Beri Ulasan di Peta A10</a>
-			</div>
 
-			{#if (data.topRatedRooms ?? []).length === 0}
-				<div class="empty-panel">
-					<p class="empty-panel__title">Belum ada ulasan fasilitas yang tercatat saat ini.</p>
-					<p class="empty-panel__desc">
-						Setelah selesai menggunakan kelas atau laboratorium, buka ruang terkait di Peta A10 lalu
-						kirim penilaian AC dan proyektor untuk memperoleh +15 XP.
-					</p>
-					<a href="/studio" class="btn btn-outline btn-sm">Pilih Ruang untuk Diulas</a>
-				</div>
-			{:else}
-				<ol class="rated-list">
-					{#each data.topRatedRooms as room (room.id_ruang)}
-						<li class="rated-row">
-							<div class="rated-row__main">
-								<div class="rated-row__title">
-									<span class="code-tag">{room.kode_ruang}</span>
-									<strong>{room.nama_ruang}</strong>
-									<span
-										class="status-pill"
-										class:status-pill--open={room.status_ruang === 'kosong'}
-										class:status-pill--busy={room.status_ruang !== 'kosong'}
-									>
-										{room.status_ruang === 'kosong' ? 'Kosong' : 'Dipakai'}
-									</span>
-								</div>
-								<p class="rated-row__meta">
-									Lantai {room.lantai} · Kapasitas {room.kapasitas} kursi · {room.fasilitas.join(', ')}
-								</p>
-							</div>
-							<div class="rated-row__score">
-								<span class="score-num font-mono">{Number(room.avg_rating).toFixed(1)} / 5.0</span>
-								<span class="score-count">{room.jumlah_ulasan} ulasan</span>
-								<a
-									href={`/studio?floor=${room.tipe_ruang === 'auditorium' ? 'auditorium' : room.lantai}&room=${encodeURIComponent(room.kode_ruang)}`}
-									class="btn btn-outline btn-sm"
-								>
-									Buka Ruang
-								</a>
-							</div>
-						</li>
-					{/each}
-				</ol>
-			{/if}
-		</div>
-
-		<aside class="a11y-spec" aria-labelledby="a11y-heading">
-			<h2 id="a11y-heading">Aksesibilitas & Sewa Auditorium</h2>
-			<p class="section-sub">
-				Ruang ramah pengguna kursi roda terhubung dengan jalur landai Lantai 1 dan lift utama menuju
-				Auditorium Gedung A10.
-			</p>
-
-			<ul class="spec-list">
-				{#each featuredAccessibleRooms as aRoom (aRoom.id_ruang)}
-					<li class="spec-item">
-						<div>
-							<div class="spec-item__head">
-								<span class="code-tag">{aRoom.kode_ruang}</span>
-								<span class="status-pill status-pill--a11y">Akses Kursi Roda</span>
-							</div>
-							<p class="spec-item__name">{aRoom.nama_ruang}</p>
-							<p class="spec-item__meta">
-								Lantai {aRoom.lantai} · {aRoom.kapasitas} orang
-								{#if Number(aRoom.tarif_sewa) > 0}
-									· Tarif sewa {formatRupiah(Number(aRoom.tarif_sewa))}/sesi
-								{:else}
-									· Kelas akademik gratis
-								{/if}
-							</p>
-						</div>
-						<a
-							href={`/studio?floor=${aRoom.tipe_ruang === 'auditorium' ? 'auditorium' : aRoom.lantai}&room=${encodeURIComponent(aRoom.kode_ruang)}`}
-							class="text-link"
-						>
-							Lihat
-						</a>
-					</li>
-				{/each}
-			</ul>
-		</aside>
-	</section>
-
-	<section class="campus-ledger defer-paint" aria-labelledby="schedule-heading">
-		<div class="schedule-column">
-			<div class="section-head">
-				<div>
-					<h2 id="schedule-heading">Agenda & Peminjaman Ruang Terdekat</h2>
-					<p class="section-sub">
-						Jadwal otomatis dicek agar dua kelas tidak pernah menempati jam yang sama.
-					</p>
-				</div>
-				<a href="/booking" class="text-link">Lihat Semua Jadwal</a>
-			</div>
-
-			{#if (data.todayBookings ?? []).length === 0}
-				<div class="empty-panel">
-					<p class="empty-panel__title">Tidak ada peminjaman ruang aktif dalam 12 jam terakhir.</p>
-					<p class="empty-panel__desc">
-						Seluruh ruang reguler sedang terbuka untuk pengajuan kelas pengganti atau praktikum
-						tambahan.
-					</p>
-					<a href="/booking" class="btn btn-outline btn-sm">Ajukan Peminjaman Baru</a>
-				</div>
-			{:else}
-				<div class="table-scroll">
-					<table class="ledger-table">
-						<thead>
-							<tr>
-								<th>Ruang</th>
-								<th>Waktu (WIB)</th>
-								<th>Kegiatan / Mata Kuliah</th>
-								<th>Pemohon</th>
-								<th>Status</th>
-							</tr>
-						</thead>
-						<tbody>
-							{#each data.todayBookings.slice(0, 8) as item (item.id_peminjaman)}
-								<tr>
-									<td>
-										<a
-											href={`/studio?room=${encodeURIComponent(item.kode_ruang)}`}
-											class="code-tag room-link"
-										>
-											{item.kode_ruang}
-										</a>
-									</td>
-									<td class="font-mono time-cell">
-										{formatWaktu(item.waktu_mulai)} - {formatWaktu(item.waktu_selesai)}
-									</td>
-									<td>
-										{#if item.nama_matkul}
-											<strong>{item.nama_matkul}</strong> ({item.nama_kelas})
-										{:else}
-											{item.catatan || item.jenis}
-										{/if}
-									</td>
-									<td>{item.nama_pemohon ?? 'Tidak tercatat'}</td>
-									<td>
+				{#if (data.topRatedRooms ?? []).length === 0}
+					<div class="empty-panel">
+						<p class="empty-panel__title">Belum ada ulasan fasilitas yang tercatat saat ini.</p>
+						<p class="empty-panel__desc">
+							Setelah selesai menggunakan kelas atau laboratorium, buka ruang terkait di Peta A10 lalu
+							kirim penilaian AC dan proyektor untuk memperoleh +15 XP.
+						</p>
+						<a href="/studio" class="btn btn-outline btn-sm">Pilih Ruang untuk Diulas</a>
+					</div>
+				{:else}
+					<ol class="rated-list">
+						{#each data.topRatedRooms as room (room.id_ruang)}
+							<li class="rated-row">
+								<div class="rated-row__main">
+									<div class="rated-row__title">
+										<span class="code-tag">{room.kode_ruang}</span>
+										<strong>{room.nama_ruang}</strong>
 										<span
 											class="status-pill"
-											class:status-pill--open={item.status === 'disetujui' || item.status === 'selesai'}
-											class:status-pill--busy={item.status !== 'disetujui' && item.status !== 'selesai'}
+											class:status-pill--open={room.status_ruang === 'kosong'}
+											class:status-pill--busy={room.status_ruang !== 'kosong'}
 										>
-											{labelStatus(item.status)}
+											{room.status_ruang === 'kosong' ? 'Kosong' : 'Dipakai'}
 										</span>
-									</td>
-								</tr>
-							{/each}
-						</tbody>
-					</table>
-				</div>
-			{/if}
-		</div>
-
-		<div class="community-column">
-			<div class="feed-box" aria-labelledby="feed-heading">
-				<div class="section-head">
-					<h2 id="feed-heading">AX Feed Gedung A10</h2>
-					<a href="/studio" class="text-link">Tulis Kabar</a>
-				</div>
-
-				{#if (data.feed ?? []).length === 0}
-					<p class="muted-note">
-						Belum ada kiriman kabar ruang atau diskusi hari ini. Masuk ke Peta A10 untuk membagikan
-						info kelas kosong atau mencari rekan tim lomba.
-					</p>
-				{:else}
-					<ul class="mini-feed">
-						{#each data.feed.slice(0, 4) as post (post.id_post)}
-							<li class="mini-feed__item">
-								<ChibiMiniAvatar config={post.avatar_config} size={38} />
-								<div class="mini-feed__body">
-									<div class="mini-feed__meta">
-										<strong>{post.nama_lengkap}</strong>
-										<span class="code-tag">{CATEGORY_LABELS[post.kategori] ?? post.kategori}</span>
-										{#if post.kode_ruang}
-											<span class="code-tag">{post.kode_ruang}</span>
-										{/if}
 									</div>
-									<p class="mini-feed__text">{post.isi}</p>
+									<p class="rated-row__meta">
+										Lantai {room.lantai} · Kapasitas {room.kapasitas} kursi · {room.fasilitas.join(', ')}
+									</p>
 								</div>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
-
-			<div class="xp-box" aria-labelledby="xp-heading">
-				<div class="section-head">
-					<h2 id="xp-heading">Peringkat Kontributor XP</h2>
-					<span class="code-tag">AKTIF</span>
-				</div>
-
-				{#if (data.leaderboard ?? []).length === 0}
-					<p class="muted-note">Belum ada data kontributor terdaftar.</p>
-				{:else}
-					<ol class="xp-list">
-						{#each data.leaderboard.slice(0, 5) as person, idx (person.id_pengguna)}
-							<li class="xp-row">
-								<span class="xp-rank font-mono">#{idx + 1}</span>
-								<ChibiMiniAvatar config={person.avatar_config} size={32} />
-								<div class="xp-person">
-									<strong>{person.nama_lengkap}</strong>
-									<span>{person.peran}</span>
+								<div class="rated-row__score">
+									<span class="score-num font-mono">{Number(room.avg_rating).toFixed(1)} / 5.0</span>
+									<span class="score-count">{room.jumlah_ulasan} ulasan</span>
+									<a
+										href={`/studio?floor=${room.tipe_ruang === 'auditorium' ? 'auditorium' : room.lantai}&room=${encodeURIComponent(room.kode_ruang)}`}
+										class="btn btn-outline btn-sm"
+									>
+										Buka Ruang
+									</a>
 								</div>
-								<span class="xp-score font-mono">{person.xp} XP</span>
 							</li>
 						{/each}
 					</ol>
 				{/if}
 			</div>
-		</div>
-	</section>
+
+			<aside class="a11y-spec gsap-reveal-band" aria-labelledby="a11y-heading">
+				<h2 id="a11y-heading">Aksesibilitas &amp; Sewa Auditorium</h2>
+				<p class="section-sub">
+					Ruang ramah pengguna kursi roda terhubung dengan jalur landai Lantai 1 dan lift utama menuju
+					Auditorium Gedung A10.
+				</p>
+
+				<ul class="spec-list">
+					{#each featuredAccessibleRooms as aRoom (aRoom.id_ruang)}
+						<li class="spec-item">
+							<div>
+								<div class="spec-item__head">
+									<span class="code-tag">{aRoom.kode_ruang}</span>
+									<span class="status-pill status-pill--a11y">Akses Kursi Roda</span>
+								</div>
+								<p class="spec-item__name">{aRoom.nama_ruang}</p>
+								<p class="spec-item__meta">
+									Lantai {aRoom.lantai} · {aRoom.kapasitas} orang
+									{#if Number(aRoom.tarif_sewa) > 0}
+										· Tarif sewa {formatRupiah(Number(aRoom.tarif_sewa))}/sesi
+									{:else}
+										· Kelas akademik gratis
+									{/if}
+								</p>
+							</div>
+							<a
+								href={`/studio?floor=${aRoom.tipe_ruang === 'auditorium' ? 'auditorium' : aRoom.lantai}&room=${encodeURIComponent(aRoom.kode_ruang)}`}
+								class="text-link"
+							>
+								Lihat
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</aside>
+		</section>
+
+		<section class="campus-ledger defer-paint" aria-labelledby="schedule-heading">
+			<div class="schedule-column">
+				<div class="section-head">
+					<div>
+						<h2 id="schedule-heading">Agenda &amp; Peminjaman Ruang Terdekat</h2>
+						<p class="section-sub">
+							Jadwal otomatis dicek agar dua kelas tidak pernah menempati jam yang sama.
+						</p>
+					</div>
+					<a href="/booking" class="text-link">Lihat Semua Jadwal</a>
+				</div>
+
+				{#if (data.todayBookings ?? []).length === 0}
+					<div class="empty-panel">
+						<p class="empty-panel__title">Tidak ada peminjaman ruang aktif dalam 12 jam terakhir.</p>
+						<p class="empty-panel__desc">
+							Seluruh ruang reguler sedang terbuka untuk pengajuan kelas pengganti atau praktikum
+							tambahan.
+						</p>
+						<a href="/booking" class="btn btn-outline btn-sm">Ajukan Peminjaman Baru</a>
+					</div>
+				{:else}
+					<div class="table-scroll">
+						<table class="ledger-table">
+							<thead>
+								<tr>
+									<th>Ruang</th>
+									<th>Waktu (WIB)</th>
+									<th>Kegiatan / Mata Kuliah</th>
+									<th>Pemohon</th>
+									<th>Status</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each data.todayBookings.slice(0, 8) as item (item.id_peminjaman)}
+									<tr>
+										<td>
+											<a
+												href={`/studio?room=${encodeURIComponent(item.kode_ruang)}`}
+												class="code-tag room-link"
+											>
+												{item.kode_ruang}
+											</a>
+										</td>
+										<td class="font-mono time-cell">
+											{formatWaktu(item.waktu_mulai)} - {formatWaktu(item.waktu_selesai)}
+										</td>
+										<td>
+											{#if item.nama_matkul}
+												<strong>{item.nama_matkul}</strong> ({item.nama_kelas})
+											{:else}
+												{item.catatan || item.jenis}
+											{/if}
+										</td>
+										<td>{item.nama_pemohon ?? 'Tidak tercatat'}</td>
+										<td>
+											<span
+												class="status-pill"
+												class:status-pill--open={item.status === 'disetujui' || item.status === 'selesai'}
+												class:status-pill--busy={item.status !== 'disetujui' && item.status !== 'selesai'}
+											>
+												{labelStatus(item.status)}
+											</span>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</div>
+
+			<div class="community-column">
+				<div class="feed-box" aria-labelledby="feed-heading">
+					<div class="section-head">
+						<h2 id="feed-heading">AX Feed Gedung A10</h2>
+						<a href="/studio" class="text-link">Tulis Kabar</a>
+					</div>
+
+					{#if (data.feed ?? []).length === 0}
+						<p class="muted-note">
+							Belum ada kiriman kabar ruang atau diskusi hari ini. Masuk ke Peta A10 untuk membagikan
+							info kelas kosong atau mencari rekan tim lomba.
+						</p>
+					{:else}
+						<ul class="mini-feed">
+							{#each data.feed.slice(0, 4) as post (post.id_post)}
+								<li class="mini-feed__item">
+									<ChibiMiniAvatar config={post.avatar_config} size={38} />
+									<div class="mini-feed__body">
+										<div class="mini-feed__meta">
+											<strong>{post.nama_lengkap}</strong>
+											<span class="code-tag">{CATEGORY_LABELS[post.kategori] ?? post.kategori}</span>
+											{#if post.kode_ruang}
+												<span class="code-tag">{post.kode_ruang}</span>
+											{/if}
+										</div>
+										<p class="mini-feed__text">{post.isi}</p>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					{/if}
+				</div>
+
+				<div class="xp-box" aria-labelledby="xp-heading">
+					<div class="section-head">
+						<h2 id="xp-heading">Peringkat Kontributor XP</h2>
+						<span class="code-tag">AKTIF</span>
+					</div>
+
+					{#if (data.leaderboard ?? []).length === 0}
+						<p class="muted-note">Belum ada data kontributor terdaftar.</p>
+					{:else}
+						<ol class="xp-list">
+							{#each data.leaderboard.slice(0, 5) as person, idx (person.id_pengguna)}
+								<li class="xp-row">
+									<span class="xp-rank font-mono">#{idx + 1}</span>
+									<ChibiMiniAvatar config={person.avatar_config} size={32} />
+									<div class="xp-person">
+										<strong>{person.nama_lengkap}</strong>
+										<span>{person.peran}</span>
+									</div>
+									<span class="xp-score font-mono">{person.xp} XP</span>
+								</li>
+							{/each}
+						</ol>
+					{/if}
+				</div>
+			</div>
+		</section>
+	</div>
 </div>
 
 <style>
-	.home-shell {
-		padding-top: 28px;
-		padding-bottom: 64px;
+	.campus-home {
 		display: flex;
 		flex-direction: column;
-		gap: 48px;
+		padding-bottom: 64px;
 	}
 
-	.home-alert {
-		margin-bottom: -20px;
+	.home-alert-wrap {
+		padding-top: 16px;
 	}
 
-	.hero-header {
+	.hero-wide-container {
+		width: 100%;
+		max-width: 1400px;
+		margin: 0 auto;
+		padding: 0 22px;
+	}
+
+	.hero-stage-shell {
+		position: relative;
+		overflow: clip;
+		padding: 18px 0 26px;
+		border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
+		background:
+			radial-gradient(58% 66% at 68% 48%, rgba(240, 110, 45, 0.14) 0%, transparent 70%),
+			radial-gradient(46% 52% at 24% 48%, rgba(245, 158, 11, 0.1) 0%, transparent 72%),
+			var(--bg-canvas);
+	}
+
+	:global([data-theme='light']) .hero-stage-shell {
+		background:
+			radial-gradient(58% 66% at 68% 48%, rgba(184, 66, 16, 0.08) 0%, transparent 70%),
+			radial-gradient(46% 52% at 24% 48%, rgba(21, 64, 140, 0.08) 0%, transparent 72%),
+			var(--bg-canvas);
+	}
+
+	.hero-ambient {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+	}
+
+	.hero-grid {
+		position: relative;
+		z-index: 2;
 		display: grid;
-		grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-		gap: 24px;
-		align-items: end;
-	}
-
-	.stage-mode-bar {
-		display: flex;
-		flex-wrap: wrap;
+		grid-template-columns: 162px minmax(280px, 390px) minmax(0, 1fr);
+		gap: 18px;
 		align-items: center;
-		justify-content: space-between;
+	}
+
+	/* Left Orbital Floor Compass */
+	.floor-arc-rail {
+		position: relative;
+		display: flex;
+		align-items: center;
+		min-height: 430px;
+		padding-left: 2px;
+	}
+
+	.floor-arc-svg {
+		position: absolute;
+		left: 0;
+		top: 0;
+		width: 88px;
+		height: 100%;
+		pointer-events: none;
+	}
+
+	.floor-arc-nodes {
+		position: relative;
+		z-index: 2;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+		width: 100%;
+	}
+
+	.floor-arc-btn {
+		display: flex;
+		align-items: center;
 		gap: 10px;
-	}
-
-	.mode-tabs {
-		display: inline-flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		padding: 4px;
-		background: var(--bg-sunken);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-	}
-
-	.mode-tab {
-		min-height: 36px;
-		padding: 6px 14px;
+		min-height: 52px;
+		padding: 4px 8px 4px 4px;
 		border: 0;
-		border-radius: calc(var(--radius-sm) - 2px);
+		border-radius: 10px;
 		background: transparent;
-		color: var(--text-secondary);
+		color: var(--text-muted);
+		text-align: left;
 		font-family: var(--font-sans);
+		transition: color 160ms ease, transform 160ms ease;
+	}
+
+	.floor-arc-btn:nth-child(1),
+	.floor-arc-btn:nth-child(6) {
+		margin-left: 44px;
+	}
+	.floor-arc-btn:nth-child(2),
+	.floor-arc-btn:nth-child(5) {
+		margin-left: 18px;
+	}
+	.floor-arc-btn:nth-child(3),
+	.floor-arc-btn:nth-child(4) {
+		margin-left: 6px;
+	}
+
+	.floor-arc-icon {
+		width: 34px;
+		height: 34px;
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		color: var(--text-muted);
+		transition: color 160ms ease, transform 160ms ease;
+	}
+
+	.floor-arc-meta {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.18;
+		min-width: 0;
+	}
+
+	.floor-arc-code {
 		font-size: 0.82rem;
 		font-weight: 700;
-		transition:
-			background-color 140ms ease,
-			color 140ms ease;
+		color: var(--text-secondary);
+		letter-spacing: 0.04em;
 	}
 
-	.mode-tab.is-active {
-		background: var(--accent-terracotta);
-		color: var(--text-on-brand);
-	}
-
-	.stage-mode-note {
-		font-size: 0.76rem;
+	.floor-arc-sub {
+		font-size: 0.68rem;
 		color: var(--text-muted);
 	}
 
-	.hero-copy {
-		display: flex;
-		flex-direction: column;
-		gap: 18px;
+	.floor-arc-label {
+		font-size: 0.78rem;
+		font-weight: 800;
+		letter-spacing: 0.03em;
+		color: var(--text-primary);
 	}
 
-	.hero-copy h1 {
-		font-size: clamp(1.95rem, 3.4vw, 2.75rem);
-		line-height: 1.12;
+	.floor-arc-state {
+		margin-top: 2px;
+		font-size: 0.66rem;
+		font-weight: 700;
+		color: var(--accent-terracotta);
+	}
+
+	.floor-arc-btn:hover:not(.is-active) {
 		color: var(--text-primary);
+		transform: translateX(3px);
+	}
+
+	.floor-arc-btn:hover:not(.is-active) .floor-arc-icon,
+	.floor-arc-btn:hover:not(.is-active) .floor-arc-code {
+		color: var(--accent-terracotta);
+	}
+
+	.floor-arc-btn.is-active {
+		color: var(--text-primary);
+	}
+
+	.floor-arc-btn.is-active .floor-arc-icon {
+		color: var(--accent-terracotta);
+		transform: scale(1.12);
+	}
+
+	.floor-arc-btn.is-active .floor-arc-code {
+		font-size: 1.32rem;
+		line-height: 1;
+		color: var(--accent-terracotta);
+	}
+
+	/* Center-Left Monumental Editorial Lockup */
+	.hero-lockup {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 11px;
+	}
+
+	.hero-crosshair {
+		position: absolute;
+		left: -26px;
+		top: -16px;
+		width: 360px;
+		height: 245px;
+		color: var(--border-strong);
+		opacity: 0.24;
+		pointer-events: none;
+		z-index: 0;
+	}
+
+	.coord-stamp {
+		position: relative;
+		z-index: 1;
+		font-size: 0.84rem;
+		font-weight: 700;
+		color: var(--accent-terracotta);
+		letter-spacing: 0.18em;
+	}
+
+	.hero-monument {
+		position: relative;
+		z-index: 1;
+		font-family: var(--font-monument);
+		font-weight: 800;
+		font-size: clamp(3.15rem, 4.9vw, 4.85rem);
+		line-height: 0.94;
+		letter-spacing: 0.015em;
+		display: flex;
+		flex-direction: column;
+		color: var(--hero-gold-from);
+		text-shadow:
+			0 2px 0 rgba(160, 82, 24, 0.55),
+			0 12px 30px rgba(240, 110, 45, 0.22);
+	}
+
+	:global([data-theme='light']) .hero-monument {
+		color: var(--hero-gold-from);
+		text-shadow: 0 2px 0 rgba(184, 66, 16, 0.16);
+	}
+
+	.hero-kicker {
+		position: relative;
+		z-index: 1;
+		margin-top: 2px;
+		font-family: var(--font-display);
+		font-size: 1.02rem;
+		font-weight: 700;
+		letter-spacing: 0.11em;
+		color: var(--text-primary);
+	}
+
+	.hero-bracket-tag {
+		position: relative;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		padding: 7px 22px;
+		clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
+		background-color: var(--accent-terracotta-soft);
+		color: var(--text-primary);
+		font-size: 0.84rem;
+		font-weight: 800;
+		letter-spacing: 0.08em;
+		box-shadow: inset 0 0 0 1.5px var(--accent-terracotta);
 	}
 
 	.hero-lead {
-		max-width: 60ch;
-		font-size: 1rem;
-		line-height: 1.62;
+		position: relative;
+		z-index: 1;
+		margin-top: 4px;
+		max-width: 36ch;
+		font-size: 0.93rem;
+		line-height: 1.55;
 		color: var(--text-secondary);
 	}
 
-	.hero-facts {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 12px;
-		padding: 14px 16px;
-		background: var(--bg-surface);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-md);
-	}
-
-	.fact-item {
-		display: flex;
-		flex-direction: column;
-		gap: 4px;
-	}
-
-	.fact-item dt {
-		font-size: 0.76rem;
-		color: var(--text-muted);
-		font-weight: 600;
-	}
-
-	.fact-item dd {
-		font-size: 1.25rem;
-		font-weight: 700;
-		color: var(--text-primary);
-	}
-
-	.hero-actions {
+	.hero-cta-row {
+		position: relative;
+		z-index: 1;
+		margin-top: 8px;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
-		padding-top: 4px;
 	}
 
-	.hero-stage {
-		background: var(--bg-surface);
-		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-lg);
-		padding: 16px;
-		display: flex;
-		flex-direction: column;
-		gap: 12px;
-	}
-
-	.stage-toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-	}
-
-	.floor-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-
-	.floor-pill {
+	.cta-amber,
+	.cta-cobalt {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
-		min-height: 36px;
-		padding: 6px 10px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-subtle);
-		background: var(--bg-sunken);
-		color: var(--text-secondary);
+		justify-content: center;
+		gap: 8px;
+		min-height: 46px;
+		padding: 11px 22px;
+		border-radius: 999px;
 		font-family: var(--font-sans);
-		font-size: 0.78rem;
-		font-weight: 600;
+		font-size: 0.82rem;
+		font-weight: 800;
+		letter-spacing: 0.04em;
+		text-decoration: none;
+		transition:
+			transform 150ms ease,
+			background-color 150ms ease,
+			border-color 150ms ease;
 	}
 
-	.floor-pill.is-active {
+	.cta-amber {
+		background: linear-gradient(180deg, #f27c38 0%, #c84b15 100%);
+		border: 1.5px solid #ff9d5c;
+		color: #ffffff;
+		box-shadow: 0 8px 26px rgba(200, 75, 21, 0.34);
+	}
+
+	:global([data-theme='light']) .cta-amber {
+		background: var(--accent-terracotta);
+		border-color: var(--accent-terracotta);
+		color: #ffffff;
+	}
+
+	.cta-amber:hover {
+		transform: translateY(-1px);
+	}
+
+	.cta-cobalt {
+		background: linear-gradient(180deg, #1b4f9e 0%, #103269 100%);
+		border: 1.5px solid #60a5fa;
+		color: #ffffff;
+		box-shadow: 0 8px 24px rgba(21, 64, 140, 0.28);
+	}
+
+	:global([data-theme='light']) .cta-cobalt {
 		background: var(--brand-cobalt);
 		border-color: var(--brand-cobalt);
-		color: var(--text-on-brand);
+		color: #ffffff;
 	}
 
-	.floor-pill__count {
-		padding: 1px 5px;
-		border-radius: var(--radius-xs);
-		background: rgba(255, 255, 255, 0.18);
-		font-size: 0.72rem;
+	.cta-cobalt.is-on,
+	.cta-cobalt:hover {
+		transform: translateY(-1px);
+		border-color: #93c5fd;
 	}
 
-	.floor-pill:not(.is-active) .floor-pill__count {
-		background: var(--bg-surface);
-		color: var(--text-primary);
+	/* Center-Right Borderless 3D Stage & Live Telemetry HUD */
+	.hero-diorama-wrap {
+		position: relative;
+		min-width: 0;
 	}
 
-	.a11y-toggle {
-		min-height: 36px;
-		padding: 6px 11px;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--border-subtle);
-		background: var(--bg-surface);
-		color: var(--text-secondary);
-		font-family: var(--font-sans);
-		font-size: 0.78rem;
-		font-weight: 600;
+	.hero-diorama-glow {
+		position: absolute;
+		inset: 12% 8% 8%;
+		border-radius: 50%;
+		background: radial-gradient(circle, rgba(240, 110, 45, 0.16) 0%, transparent 72%);
+		pointer-events: none;
+		z-index: 0;
 	}
 
-	.a11y-toggle.is-on {
-		background: var(--state-a11y-bg);
-		border-color: var(--state-a11y);
-		color: var(--state-a11y);
+	:global([data-theme='light']) .hero-diorama-glow {
+		background: radial-gradient(circle, rgba(184, 66, 16, 0.08) 0%, transparent 72%);
 	}
 
-	.stage-footer {
+	/* HUD 1 of 2 allowed subtle glass surfaces */
+	.telemetry-hud {
+		position: absolute;
+		top: 6px;
+		right: 4px;
+		z-index: 7;
+		padding: 12px 16px;
+		clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+		border: 1px solid color-mix(in srgb, var(--accent-terracotta) 35%, var(--border-strong));
+		background: rgba(11, 17, 32, 0.84);
+		backdrop-filter: blur(8px);
+		color: #f5f7fc;
+		pointer-events: none;
+		box-shadow: 0 14px 32px rgba(5, 8, 17, 0.34);
+	}
+
+	:global([data-theme='light']) .telemetry-hud {
+		background: rgba(255, 255, 255, 0.92);
+		color: #111827;
+		box-shadow: 0 12px 26px rgba(17, 24, 39, 0.1);
+	}
+
+	.telemetry-hud__title {
+		font-size: 0.7rem;
+		font-weight: 700;
+		letter-spacing: 0.1em;
+		color: var(--text-muted);
+		margin-bottom: 8px;
+	}
+
+	.telemetry-hud__list {
+		list-style: none;
 		display: flex;
-		flex-wrap: wrap;
+		flex-direction: column;
+		gap: 6px;
+		font-size: 0.73rem;
+		font-weight: 700;
+	}
+
+	.telemetry-hud__list li {
+		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 10px;
+		gap: 12px;
 	}
 
-	.presence-inline {
+	.telemetry-hud__list svg {
+		color: var(--text-muted);
+		flex-shrink: 0;
+	}
+
+	.tel-dot {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		flex-shrink: 0;
+	}
+
+	.tel-dot--open {
+		background-color: var(--state-open);
+	}
+	.tel-dot--busy {
+		background-color: var(--state-busy);
+	}
+	.tel-dot--a11y {
+		background-color: var(--state-a11y);
+	}
+
+	.hero-3d-frame {
+		position: relative;
+		z-index: 2;
+		height: clamp(470px, 65vh, 600px);
+		min-height: 460px;
+	}
+
+	.presence-hud {
+		position: absolute;
+		left: 8px;
+		bottom: 10px;
+		z-index: 6;
 		display: inline-flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px;
-		font-size: 0.82rem;
-		color: var(--text-secondary);
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--border-strong);
+		background-color: var(--bg-surface);
+		color: var(--text-primary);
+		font-size: 0.76rem;
+		font-weight: 600;
+		box-shadow: var(--shadow-drawer);
 	}
 
 	.presence-dot {
@@ -707,13 +1197,217 @@
 		flex-shrink: 0;
 	}
 
+	.presence-open-btn {
+		padding: 3px 9px;
+		border-radius: 999px;
+		border: 0;
+		background-color: var(--accent-terracotta);
+		color: #ffffff;
+		font-family: inherit;
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
+
+	/* Bottom Sculpted Trapezoidal Chibi Dock */
+	.hero-bottom {
+		position: relative;
+		z-index: 4;
+		margin-top: 8px;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: end;
+		gap: 18px;
+		padding-right: 196px;
+	}
+
+	.avatar-dock-shell {
+		justify-self: center;
+		width: min(100%, 760px);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+	}
+
+	.avatar-dock {
+		position: relative;
+		width: 100%;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 14px;
+		padding: 10px 26px 12px;
+		border-radius: 18px 18px 8px 8px;
+		border: 1.5px solid color-mix(in srgb, var(--accent-terracotta) 38%, var(--border-strong));
+		background: var(--bg-surface);
+		box-shadow: 0 18px 40px rgba(5, 8, 17, 0.28);
+		overflow: visible;
+	}
+
+	.avatar-dock__label {
+		font-size: 0.74rem;
+		font-weight: 800;
+		letter-spacing: 0.05em;
+		color: var(--text-secondary);
+	}
+
+	.avatar-dock__presets {
+		display: flex;
+		align-items: flex-end;
+		gap: 10px;
+	}
+
+	.avatar-preset-btn {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		min-width: 66px;
+		min-height: 54px;
+		padding: 2px 6px 4px;
+		border: 0;
+		border-radius: 10px;
+		background: transparent;
+		color: var(--text-secondary);
+		font-family: var(--font-sans);
+		font-size: 0.72rem;
+		font-weight: 700;
+		transition: color 150ms ease, transform 150ms ease;
+	}
+
+	.preset-portrait {
+		position: relative;
+		z-index: 2;
+		margin-top: -26px;
+		transition: transform 180ms ease;
+	}
+
+	.preset-pedestal {
+		position: absolute;
+		bottom: 18px;
+		left: 50%;
+		transform: translateX(-50%);
+		width: 50px;
+		height: 12px;
+		border-radius: 50%;
+		border: 1.5px solid transparent;
+		opacity: 0.45;
+		transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+	}
+
+	.avatar-preset-btn:hover .preset-portrait {
+		transform: translateY(-4px);
+	}
+
+	.avatar-preset-btn.is-selected {
+		color: var(--accent-terracotta);
+	}
+
+	.avatar-preset-btn.is-selected .preset-portrait {
+		transform: translateY(-5px) scale(1.06);
+	}
+
+	.avatar-preset-btn.is-selected .preset-pedestal {
+		border-color: var(--accent-terracotta);
+		background-color: var(--accent-terracotta-soft);
+		opacity: 1;
+		box-shadow: 0 0 14px rgba(240, 110, 45, 0.45);
+	}
+
+	.dock-customize-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 7px 14px;
+		border-radius: 10px;
+		border: 1px solid var(--border-strong);
+		background-color: var(--bg-elevated);
+		color: var(--text-primary);
+		font-family: var(--font-sans);
+		font-size: 0.78rem;
+		font-weight: 700;
+		transition: border-color 140ms ease, color 140ms ease;
+	}
+
+	.dock-customize-btn:hover {
+		border-color: var(--accent-terracotta);
+		color: var(--accent-terracotta);
+	}
+
+	.dock-telemetry-rail {
+		width: 92%;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 16px;
+		padding: 7px 18px;
+		border-radius: 0 0 14px 14px;
+		border: 1px solid var(--border-subtle);
+		border-top: 0;
+		background-color: var(--bg-sunken);
+		font-size: 0.69rem;
+		font-weight: 700;
+		color: var(--text-secondary);
+	}
+
+	.dock-telemetry-rail span {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.hero-bottom-right {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
+	}
+
+	.corner-a11y-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-height: 40px;
+		padding: 7px 16px;
+		border-radius: 999px;
+		border: 1.5px solid var(--brand-cobalt);
+		background-color: var(--brand-cobalt-soft);
+		color: var(--brand-cobalt);
+		font-family: var(--font-sans);
+		font-size: 0.76rem;
+		font-weight: 800;
+	}
+
+	.corner-a11y-btn:hover {
+		background-color: var(--brand-cobalt);
+		color: var(--text-on-brand);
+	}
+
+	.orbit-hint {
+		padding: 6px 12px;
+		border-radius: 999px;
+		border: 1px solid var(--border-subtle);
+		background-color: var(--bg-surface);
+		color: var(--text-muted);
+		font-size: 0.67rem;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	/* Below-the-fold sections */
+	.home-below {
+		display: flex;
+		flex-direction: column;
+		gap: 36px;
+		padding-top: 36px;
+	}
+
 	.quality-band {
 		display: grid;
 		grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
 		gap: 24px;
 		align-items: start;
-		padding-top: 28px;
-		border-top: 1px solid var(--border-subtle);
 	}
 
 	.rated-column,
@@ -803,7 +1497,7 @@
 		padding: 14px;
 		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-sm);
-		background: var(--bg-canvas);
+		background: var(--bg-sunken);
 	}
 
 	.rated-row__title {
@@ -852,7 +1546,7 @@
 		padding: 12px;
 		border-radius: var(--radius-sm);
 		border: 1px solid var(--border-subtle);
-		background: var(--bg-canvas);
+		background: var(--bg-sunken);
 	}
 
 	.spec-item__head {
@@ -978,7 +1672,7 @@
 		gap: 10px;
 		padding: 8px 10px;
 		border-radius: var(--radius-sm);
-		background: var(--bg-canvas);
+		background: var(--bg-sunken);
 		border: 1px solid var(--border-subtle);
 	}
 
@@ -1013,8 +1707,45 @@
 		color: var(--brand-cobalt);
 	}
 
-	@media (max-width: 1080px) {
-		.hero-header,
+	@media (max-width: 1140px) {
+		.hero-grid {
+			grid-template-columns: 1fr;
+			gap: 16px;
+		}
+
+		.floor-arc-rail {
+			min-height: auto;
+			padding-left: 0;
+		}
+
+		.floor-arc-svg {
+			display: none;
+		}
+
+		.floor-arc-nodes {
+			flex-direction: row;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+
+		.floor-arc-btn:nth-child(n) {
+			margin-left: 0;
+		}
+
+		.hero-bottom {
+			grid-template-columns: 1fr;
+			justify-items: center;
+			padding-right: 22px;
+		}
+
+		.hero-bottom-right {
+			align-items: center;
+		}
+
+		.preset-portrait {
+			margin-top: -10px;
+		}
+
 		.quality-band,
 		.campus-ledger {
 			grid-template-columns: 1fr;
@@ -1022,13 +1753,37 @@
 	}
 
 	@media (max-width: 680px) {
-		.home-shell {
-			padding-top: 18px;
-			gap: 28px;
+		.hero-wide-container {
+			padding: 0 14px;
 		}
 
-		.hero-facts {
-			grid-template-columns: 1fr;
+		.telemetry-hud {
+			position: static;
+			margin-bottom: 10px;
+		}
+
+		.hero-3d-frame {
+			height: 360px;
+			min-height: 360px;
+		}
+
+		.presence-hud {
+			position: static;
+			margin-top: 10px;
+		}
+
+		.avatar-dock {
+			padding: 12px 14px;
+		}
+
+		.avatar-dock__presets {
+			flex-wrap: wrap;
+			justify-content: center;
+			padding-top: 12px;
+		}
+
+		.preset-portrait {
+			margin-top: 0;
 		}
 	}
 </style>

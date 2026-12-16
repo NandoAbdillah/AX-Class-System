@@ -6,6 +6,7 @@
 	--color-sunken: var(--bg-sunken);
 	--color-cobalt: var(--brand-cobalt);
 	--color-terracotta: var(--accent-terracotta);
+	--font-monument: 'Cinzel', 'Bricolage Grotesque', Georgia, serif;
 	--font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
 	--font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono', 'Consolas', monospace;
@@ -13,25 +14,29 @@
 
 :root,
 [data-theme='light'] {
-	--bg-canvas: #f5f3ee;
+	--bg-canvas: #f3ede2;
 	--bg-surface: #ffffff;
-	--bg-sunken: #eae6dd;
-	--bg-elevated: #ffffff;
-	--border-subtle: #d5cfc3;
-	--border-strong: #9e9689;
+	--bg-sunken: #e8e1d3;
+	--bg-elevated: #fbf8f3;
+	--border-subtle: #d5cdbe;
+	--border-strong: #9c9282;
 
-	--text-primary: #121826;
+	--text-primary: #111827;
 	--text-secondary: #344054;
 	--text-muted: #475467;
 	--text-on-brand: #ffffff;
 
-	--brand-cobalt: #173f8a;
-	--brand-cobalt-hover: #102e68;
-	--brand-cobalt-soft: #e6eefc;
+	--brand-cobalt: #15408c;
+	--brand-cobalt-hover: #0f306b;
+	--brand-cobalt-soft: #e5edfc;
 
-	--accent-terracotta: #b54010;
-	--accent-terracotta-hover: #93320a;
-	--accent-terracotta-soft: #fdece4;
+	--accent-terracotta: #b84210;
+	--accent-terracotta-hover: #96340a;
+	--accent-terracotta-soft: #fdece3;
+
+	--hero-gold-from: #2d180a;
+	--hero-gold-mid: #6e3512;
+	--hero-gold-to: #163366;
 
 	--state-open: #137547;
 	--state-open-bg: #e6f6ee;
@@ -49,7 +54,7 @@
 	--iso-wall-side: #dfd9cc;
 	--iso-grid-stroke: #cbc4b6;
 
-	--shadow-drawer: 0 18px 40px rgba(18, 24, 38, 0.12);
+	--shadow-drawer: 0 18px 40px rgba(17, 24, 39, 0.12);
 
 	/* Legacy aliases for auth/form components */
 	--color-bg: var(--bg-canvas);
@@ -67,6 +72,7 @@
 	--color-success: var(--state-open);
 	--color-success-bg: var(--state-open-bg);
 
+	--font-monument: 'Cinzel', 'Bricolage Grotesque', Georgia, serif;
 	--font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
 	--font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono', 'Consolas', monospace;
@@ -78,43 +84,47 @@
 }
 
 [data-theme='dark'] {
-	--bg-canvas: #0b101b;
-	--bg-surface: #131b2b;
-	--bg-sunken: #0e1523;
-	--bg-elevated: #182236;
-	--border-subtle: #24314a;
-	--border-strong: #3b4d6e;
+	--bg-canvas: #050811;
+	--bg-surface: #0b1120;
+	--bg-sunken: #080d19;
+	--bg-elevated: #131c31;
+	--border-subtle: #202d47;
+	--border-strong: #3c4f73;
 
-	--text-primary: #f3f5f9;
-	--text-secondary: #d0d7e6;
-	--text-muted: #9ba7bc;
-	--text-on-brand: #0b101b;
+	--text-primary: #f5f7fc;
+	--text-secondary: #d5deec;
+	--text-muted: #9aa9c2;
+	--text-on-brand: #050811;
 
-	--brand-cobalt: #6d9cf8;
-	--brand-cobalt-hover: #8bb2fa;
-	--brand-cobalt-soft: #172746;
+	--brand-cobalt: #6da5fa;
+	--brand-cobalt-hover: #8cb9fb;
+	--brand-cobalt-soft: #112340;
 
-	--accent-terracotta: #f26b30;
-	--accent-terracotta-hover: #ff824d;
-	--accent-terracotta-soft: #331c15;
+	--accent-terracotta: #f06e2d;
+	--accent-terracotta-hover: #ff8547;
+	--accent-terracotta-soft: #29160e;
+
+	--hero-gold-from: #faebd2;
+	--hero-gold-mid: #ebb268;
+	--hero-gold-to: #ce7a32;
 
 	--state-open: #34d399;
-	--state-open-bg: #0f2e24;
+	--state-open-bg: #0c2c22;
 	--state-busy: #fbbf24;
-	--state-busy-bg: #31230c;
+	--state-busy-bg: #2e200a;
 	--state-a11y: #38bdf8;
-	--state-a11y-bg: #0f293d;
+	--state-a11y-bg: #0c263a;
 	--state-danger: #f97066;
-	--state-danger-bg: #331618;
+	--state-danger-bg: #311417;
 
-	--iso-slab: #151f32;
-	--iso-slab-edge: #0d1422;
-	--iso-corridor: #19253b;
-	--iso-wall: #22314d;
-	--iso-wall-side: #182338;
-	--iso-grid-stroke: #293957;
+	--iso-slab: #121c30;
+	--iso-slab-edge: #0b111f;
+	--iso-corridor: #17233a;
+	--iso-wall: #223250;
+	--iso-wall-side: #172339;
+	--iso-grid-stroke: #263757;
 
-	--shadow-drawer: 0 20px 46px rgba(0, 0, 0, 0.48);
+	--shadow-drawer: 0 22px 52px rgba(2, 6, 15, 0.58);
 }
 
 @layer base {
@@ -167,6 +177,90 @@
 .defer-paint {
 	content-visibility: auto;
 	contain-intrinsic-size: auto 480px;
+}
+
+/* Global Accessibility Suite overrides (WCAG 2.1 interactive modes) */
+html[data-a11y-scale='115'] {
+	font-size: 115%;
+}
+html[data-a11y-scale='130'] {
+	font-size: 130%;
+}
+html[data-a11y-scale='145'] {
+	font-size: 145%;
+}
+
+html[data-a11y-line-height='relaxed'] body {
+	line-height: 1.8 !important;
+}
+html[data-a11y-line-height='loose'] body {
+	line-height: 2.1 !important;
+}
+
+html[data-a11y-letter-spacing='wide'] body {
+	letter-spacing: 0.04em !important;
+	word-spacing: 0.1em !important;
+}
+
+html[data-a11y-dyslexia='true'] body,
+html[data-a11y-dyslexia='true'] button,
+html[data-a11y-dyslexia='true'] input,
+html[data-a11y-dyslexia='true'] select,
+html[data-a11y-dyslexia='true'] textarea {
+	font-family: 'Verdana', 'Tahoma', 'Plus Jakarta Sans', sans-serif !important;
+	letter-spacing: 0.03em;
+	word-spacing: 0.12em;
+}
+
+html[data-a11y-contrast='high'] {
+	filter: contrast(1.22);
+}
+
+html[data-a11y-monochrome='true'] {
+	filter: grayscale(1);
+}
+
+html[data-a11y-contrast='high'][data-a11y-monochrome='true'] {
+	filter: contrast(1.22) grayscale(1);
+}
+
+html[data-a11y-saturation='low'] {
+	filter: saturate(0.45);
+}
+
+html[data-a11y-saturation='high'] {
+	filter: saturate(1.45);
+}
+
+html[data-a11y-links='true'] a[href] {
+	text-decoration: underline !important;
+	text-underline-offset: 4px !important;
+	outline: 2px dashed var(--accent-terracotta);
+	outline-offset: 2px;
+}
+
+html[data-a11y-headings='true'] :is(h1, h2, h3, h4) {
+	outline: 2px solid var(--state-a11y);
+	outline-offset: 4px;
+	border-radius: 4px;
+}
+
+html[data-a11y-hide-images='true'] img:not([data-a11y-keep]) {
+	opacity: 0.08 !important;
+}
+
+html[data-a11y-cursor='big'],
+html[data-a11y-cursor='big'] * {
+	cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'%3E%3Cpath d='M4 3l24 12-10 3-4 11z' fill='%23F06E2D' stroke='%23070B14' stroke-width='2.5' stroke-linejoin='round'/%3E%3C/svg%3E") 4 3, auto !important;
+}
+
+html[data-a11y-stop-motion='true'] *,
+html[data-a11y-stop-motion='true'] *::before,
+html[data-a11y-stop-motion='true'] *::after {
+	animation-duration: 1ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 1ms !important;
+	scroll-behavior: auto !important;
 }
 
 a[href],

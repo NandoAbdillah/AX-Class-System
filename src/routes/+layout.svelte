@@ -1,10 +1,24 @@
 <script>
 	import '../app.css';
+	import { onMount } from 'svelte';
 	import favicon from '#lib/assets/favicon.svg';
 	import Navbar from '#lib/components/Navbar.svelte';
 	import Footer from '#lib/components/Footer.svelte';
+	import AccessibilitySuite from '#lib/components/AccessibilitySuite.svelte';
+	import AxAssistantDrawer from '#lib/components/lyfeeax/AxAssistantDrawer.svelte';
+	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 
 	let { data, children } = $props();
+
+	onMount(() => {
+		campusUi.hydrateFromLocal();
+	});
+
+	$effect(() => {
+		if (data?.user?.avatar_config) {
+			campusUi.setAvatar(data.user.avatar_config, false);
+		}
+	});
 </script>
 
 <svelte:head>
@@ -20,6 +34,9 @@
 </main>
 
 <Footer />
+
+<AccessibilitySuite />
+<AxAssistantDrawer />
 
 <style>
 	.main-content {

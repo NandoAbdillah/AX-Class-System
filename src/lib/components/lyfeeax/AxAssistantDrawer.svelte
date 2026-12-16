@@ -1,7 +1,11 @@
 <script lang="ts">
 	import { onDestroy, tick } from 'svelte';
+	import { campusUi, type CampusAiAction } from '#lib/stores/campusUi.svelte.ts';
+	import type { AvatarConfig, ExpressionId } from '#lib/studio/types.ts';
+	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import { createIndonesianStt, type SttErrorCode, type SttState } from '#lib/voice/indonesianStt.ts';
 	import { createIndonesianTts, type TtsProgress, type TtsStatus } from '#lib/voice/indonesianTts.ts';
+	import ChibiMiniAvatar from './ChibiMiniAvatar.svelte';
 
 	interface Suggestion {
 		id_ruang: number;
@@ -28,10 +32,10 @@
 	const tts = createIndonesianTts();
 	const stt = createIndonesianStt();
 
-	let open = $state(false);
 	let query = $state('');
 	let loading = $state(false);
 	let autoSpeak = $state(true);
+	let continuousVoice = $state(false);
 	let sttState = $state<SttState>('idle');
 	let interimTranscript = $state('');
 	let ttsStatus = $state<TtsStatus>('idle');
@@ -39,17 +43,20 @@
 	let activeTtsMessageId = $state<number | null>(null);
 	let blockedReplayMessage = $state<ChatMessage | null>(null);
 	let voiceNotice = $state<{ code: string; message: string } | null>(null);
+	let voiceLevel = $state(0);
+	let replyEmotion = $state<ExpressionId>('happy');
 	let logEl = $state<HTMLDivElement | null>(null);
 
 	let nextId = 2;
 	let speakSeq = 0;
 	let destroyed = false;
+	let liveTurnTimer: ReturnType<typeof setTimeout> | undefined;
 
 	let messages = $state<ChatMessage[]>([
 		{
 			id: 1,
 			role: 'assistant',
-			text: 'Tanyakan ruang kosong berdasarkan lantai, kapasitas, akses kursi roda, atau sewa Auditorium A10.'
+			text: 'Hai! Aku siap bantu cek ruang kosong Gedung A10, rute kursi roda, atau sewa Auditorium. Mau cari lantai berapa?'
 		}
 	]);
 
@@ -63,6 +70,61 @@
 		ttsStatus === 'loading-model' || ttsStatus === 'synthesizing' || ttsStatus === 'speaking'
 	);
 
+	const activeExpression = $derived.by<ExpressionId>(() => {
+		if (ttsStatus === 'speaking') return voiceLevel > 0.14 ? 'talking' : 'happy';
+		if (sttState === 'listening') return 'surprised';
+		if (loading || ttsStatus === 'synthesizing' || ttsStatus === 'loading-model') return 'thinking';
+		return replyEmotion;
+	});
+
+	const companionAvatar = $derived.by<AvatarConfig>(() => {
+		const gender = campusUi.assistantVoiceGender;
+		const userCfg = campusUi.avatarConfig;
+		const sameGenderUser = userCfg.gender === gender;
+		if (sameGenderUser && campusUi.voiceFollowsAvatar) {
+			return {
+				...userCfg,
+				expression: activeExpression,
+				viewAngle: 'front'
+			};
+		}
+		if (gender === 'male') {
+			return {
+				...DEFAULT_AVATAR,
+				gender: 'male',
+				outfit: 'informatics-pdh',
+				hairStyle: 'spiky',
+				hairColor: '#1B1F2A',
+				glasses: 'slim-black',
+				accessory: 'lanyard',
+				prop: 'laptop',
+				expression: activeExpression,
+				viewAngle: 'front'
+			};
+		}
+		return {
+			...DEFAULT_AVATAR,
+			gender: 'female',
+			outfit: 'almamater',
+			hairStyle: 'side-swept',
+			hairColor: '#4E3D36',
+			glasses: 'none',
+			accessory: 'headset',
+			prop: 'none',
+			expression: activeExpression,
+			viewAngle: 'front'
+		};
+	});
+
+	const activePersonaName = $derived(campusUi.assistantVoiceGender === 'male' ? 'Axa' : 'Lyfee');
+
+	function clearLiveTurnTimer() {
+		if (liveTurnTimer !== undefined) {
+			clearTimeout(liveTurnTimer);
+			liveTurnTimer = undefined;
+		}
+	}
+
 	function scrollLogToBottom() {
 		tick().then(() => {
 			if (logEl) {
@@ -72,28 +134,63 @@
 	}
 
 	function stopVoiceOutput() {
+		clearLiveTurnTimer();
 		speakSeq += 1;
 		tts.stop();
 		ttsStatus = 'idle';
 		ttsProgress = null;
+		voiceLevel = 0;
 		activeTtsMessageId = null;
 	}
 
 	function stopMicInput() {
+		clearLiveTurnTimer();
 		stt.abort();
 		sttState = 'idle';
 		interimTranscript = '';
 	}
 
 	function closeDrawer() {
-		open = false;
+		campusUi.assistantOpen = false;
+		continuousVoice = false;
 		stopMicInput();
 		stopVoiceOutput();
 		voiceNotice = null;
 		blockedReplayMessage = null;
 	}
 
-	function speakMessage(msg: ChatMessage) {
+	function startListeningSession() {
+		stopVoiceOutput();
+		voiceNotice = null;
+		blockedReplayMessage = null;
+		interimTranscript = '';
+
+		stt.start({
+			onStateChange(nextState) {
+				sttState = nextState;
+				if (nextState === 'idle') {
+					interimTranscript = '';
+				}
+			},
+			onInterim(transcript) {
+				interimTranscript = transcript;
+			},
+			onFinal(transcript) {
+				interimTranscript = '';
+				const clean = transcript.trim();
+				if (!clean) return;
+				query = clean;
+				void ask(clean, { fromVoice: true });
+			},
+			onError(code: SttErrorCode, message: string) {
+				interimTranscript = '';
+				continuousVoice = false;
+				voiceNotice = { code, message };
+			}
+		});
+	}
+
+	function speakMessage(msg: ChatMessage, mood: 'cheerful' | 'calm' | 'excited' = 'cheerful') {
 		if (!tts.isSupported()) {
 			voiceNotice = {
 				code: 'TTS_UNSUPPORTED',
@@ -103,26 +200,49 @@
 		}
 
 		const token = ++speakSeq;
+		clearLiveTurnTimer();
 		voiceNotice = null;
 		blockedReplayMessage = null;
 		activeTtsMessageId = msg.id;
 		ttsProgress = null;
 
+		let didStartSpeaking = false;
+
 		void tts.speak(msg.text, {
 			messageId: msg.id,
+			voiceGender: campusUi.assistantVoiceGender,
+			mood,
+			onLevel(rms) {
+				if (token !== speakSeq) return;
+				voiceLevel = rms;
+			},
 			onStateChange(status, detail) {
 				if (token !== speakSeq) return;
 				ttsStatus = status;
+				if (status === 'speaking') {
+					didStartSpeaking = true;
+				}
 
 				if (status === 'idle') {
 					activeTtsMessageId = null;
 					ttsProgress = null;
+					voiceLevel = 0;
+					if (didStartSpeaking && continuousVoice && campusUi.assistantOpen && !destroyed && sttState === 'idle') {
+						clearLiveTurnTimer();
+						liveTurnTimer = setTimeout(() => {
+							if (continuousVoice && campusUi.assistantOpen && !loading && sttState === 'idle') {
+								startListeningSession();
+							}
+						}, 380);
+					}
 					return;
 				}
 
 				if (status === 'error') {
 					activeTtsMessageId = null;
 					ttsProgress = null;
+					voiceLevel = 0;
+					continuousVoice = false;
 					if (detail === 'AUTOPLAY_BLOCKED') {
 						blockedReplayMessage = msg;
 						voiceNotice = {
@@ -155,7 +275,7 @@
 		});
 	}
 
-	async function ask(text: string, _options?: { fromVoice?: boolean }) {
+	async function ask(text: string, options?: { fromVoice?: boolean }) {
 		const clean = text.trim();
 		if (!clean || loading) return;
 
@@ -175,13 +295,31 @@
 			const res = await fetch('/api/assistant', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ query: clean, history })
+				body: JSON.stringify({
+					query: clean,
+					history,
+					persona: campusUi.assistantVoiceGender
+				})
 			});
 			const data = await res.json();
 			const replyText =
 				typeof data?.reply === 'string' && data.reply.trim()
 					? data.reply.trim()
 					: 'Tidak dapat memuat jawaban saat ini.';
+
+			if (typeof data?.emotion === 'string') {
+				replyEmotion = data.emotion as ExpressionId;
+			} else {
+				replyEmotion = 'happy';
+			}
+
+			if (data?.action && typeof data.action === 'object') {
+				const act = data.action as CampusAiAction;
+				campusUi.dispatchAction(act);
+				if (act.type === 'focus_room' && Array.isArray(data?.suggestions) && data.suggestions[0]) {
+					onpickroom?.(data.suggestions[0]);
+				}
+			}
 
 			const assistantMessage: ChatMessage = {
 				id: nextId++,
@@ -192,10 +330,12 @@
 			messages = [...messages, assistantMessage];
 			scrollLogToBottom();
 
-			if (!destroyed && open && autoSpeak && tts.isSupported()) {
-				speakMessage(assistantMessage);
+			if (!destroyed && campusUi.assistantOpen && autoSpeak && tts.isSupported()) {
+				const mood = options?.fromVoice || replyEmotion === 'happy' ? 'cheerful' : 'calm';
+				speakMessage(assistantMessage, mood);
 			}
 		} catch {
+			replyEmotion = 'sad';
 			const fallbackMsg: ChatMessage = {
 				id: nextId++,
 				role: 'assistant',
@@ -225,39 +365,37 @@
 
 	function handleMicToggle() {
 		tts.unlockAudio();
-
 		if (sttState === 'listening') {
 			stt.stop();
 			return;
 		}
+		startListeningSession();
+	}
 
-		stopVoiceOutput();
-		voiceNotice = null;
-		blockedReplayMessage = null;
-		interimTranscript = '';
-
-		stt.start({
-			onStateChange(nextState) {
-				sttState = nextState;
-				if (nextState === 'idle') {
-					interimTranscript = '';
-				}
-			},
-			onInterim(transcript) {
-				interimTranscript = transcript;
-			},
-			onFinal(transcript) {
-				interimTranscript = '';
-				const clean = transcript.trim();
-				if (!clean) return;
-				query = clean;
-				void ask(clean, { fromVoice: true });
-			},
-			onError(code: SttErrorCode, message: string) {
-				interimTranscript = '';
-				voiceNotice = { code, message };
+	function handleLiveConversationToggle() {
+		tts.unlockAudio();
+		const next = !continuousVoice;
+		continuousVoice = next;
+		if (next) {
+			autoSpeak = true;
+			if (sttState === 'idle' && !isTtsActive && !loading) {
+				startListeningSession();
 			}
-		});
+		} else {
+			stopMicInput();
+		}
+	}
+
+	function handleVoiceGenderSelect(gender: 'female' | 'male') {
+		tts.unlockAudio();
+		campusUi.voiceFollowsAvatar = false;
+		campusUi.assistantVoiceGender = gender;
+		if (isTtsActive) stopVoiceOutput();
+	}
+
+	function handleSyncWithAvatar() {
+		tts.unlockAudio();
+		campusUi.voiceFollowsAvatar = !campusUi.voiceFollowsAvatar;
 	}
 
 	function handleMessageSpeaker(msg: ChatMessage) {
@@ -267,24 +405,36 @@
 			return;
 		}
 		stopMicInput();
-		speakMessage(msg);
+		speakMessage(msg, 'cheerful');
 	}
 
 	function handleToggleAutoSpeak() {
 		autoSpeak = !autoSpeak;
-		if (!autoSpeak && isTtsActive) {
-			stopVoiceOutput();
+		if (!autoSpeak) {
+			continuousVoice = false;
+			if (isTtsActive) stopVoiceOutput();
 		}
 	}
 
+	function handlePickRoom(s: Suggestion) {
+		onpickroom?.(s);
+		campusUi.dispatchAction({
+			type: 'focus_room',
+			kode_ruang: s.kode_ruang,
+			lantai: s.lantai,
+			tipe_ruang: s.tipe_ruang
+		});
+	}
+
 	function handleKeydown(event: KeyboardEvent) {
-		if (event.key === 'Escape' && open) {
+		if (event.key === 'Escape' && campusUi.assistantOpen) {
 			closeDrawer();
 		}
 	}
 
 	onDestroy(() => {
 		destroyed = true;
+		clearLiveTurnTimer();
 		stt.abort();
 		tts.stop();
 	});
@@ -293,13 +443,39 @@
 <svelte:window onkeydown={handleKeydown} />
 
 <div class="ax-assist">
-	{#if open}
+	{#if campusUi.assistantOpen}
 		<section class="ax-assist__panel" aria-label="Asisten Pencari Ruang Gedung A10">
 			<header class="ax-assist__head">
-				<div class="ax-assist__title-wrap">
-					<strong class="font-display">Asisten Ruang A10</strong>
-					<span class="ax-assist__sub">Suara dan data langsung Gedung A10</span>
+				<div class="ax-assist__companion">
+					<div class="companion-portrait" class:is-talking={ttsStatus === 'speaking'}>
+						<ChibiMiniAvatar
+							config={companionAvatar}
+							size={52}
+							cropBust={true}
+							eager={true}
+							label={`Avatar asisten ${activePersonaName}`}
+						/>
+					</div>
+					<div class="ax-assist__title-wrap">
+						<strong class="font-display">Asisten Ruang A10 ({activePersonaName})</strong>
+						<span class="ax-assist__sub">
+							{ttsStatus === 'speaking'
+								? 'Sedang berbicara interaktif...'
+								: loading
+									? 'Mencari info Gedung A10...'
+									: 'Suara natural & kendali denah 3D'}
+						</span>
+						<div class="voice-meter" aria-hidden="true">
+							{#each [0.55, 0.9, 1, 0.8, 0.5] as weight, i (i)}
+								<span
+									class="voice-meter__bar"
+									style:transform={`scaleY(${ttsStatus === 'speaking' ? Math.max(0.22, Math.min(1, 0.25 + voiceLevel * weight * 1.4)) : 0.2})`}
+								></span>
+							{/each}
+						</div>
+					</div>
 				</div>
+
 				<div class="ax-assist__head-actions">
 					<button
 						type="button"
@@ -309,6 +485,15 @@
 					>
 						<span>Suara Otomatis</span>
 						<span class="voice-toggle__state">{autoSpeak ? 'Aktif' : 'Mati'}</span>
+					</button>
+					<button
+						type="button"
+						class="voice-toggle"
+						aria-pressed={continuousVoice}
+						onclick={handleLiveConversationToggle}
+					>
+						<span>Ngobrol Live</span>
+						<span class="voice-toggle__state">{continuousVoice ? 'On' : 'Off'}</span>
 					</button>
 					{#if isTtsActive}
 						<button
@@ -326,6 +511,34 @@
 						onclick={closeDrawer}
 					>
 						Tutup
+					</button>
+				</div>
+
+				<div class="persona-bar" role="group" aria-label="Pilih karakter suara AI">
+					<button
+						type="button"
+						class="persona-pill"
+						aria-pressed={campusUi.assistantVoiceGender === 'female'}
+						onclick={() => handleVoiceGenderSelect('female')}
+					>
+						Suara Cewek (Lyfee)
+					</button>
+					<button
+						type="button"
+						class="persona-pill"
+						aria-pressed={campusUi.assistantVoiceGender === 'male'}
+						onclick={() => handleVoiceGenderSelect('male')}
+					>
+						Suara Cowok (Axa)
+					</button>
+					<button
+						type="button"
+						class="persona-sync"
+						aria-pressed={campusUi.voiceFollowsAvatar}
+						onclick={handleSyncWithAvatar}
+						title="Samakan suara AI dengan karakter Chibi yang aktif"
+					>
+						Ikuti Chibi
 					</button>
 				</div>
 			</header>
@@ -349,14 +562,14 @@
 								Menyiapkan suara alami Indonesia...
 								{ttsProgress?.percent !== undefined ? `${ttsProgress.percent}%` : ''}
 							{:else}
-								Menyiapkan suara alami Indonesia... 100%
+								Menyiapkan suara {activePersonaName}...
 							{/if}
 						</span>
 					</div>
 					<div class="tts-progress" aria-hidden="true">
 						<div
 							class="tts-progress__fill"
-							style:width={`${ttsStatus === 'synthesizing' ? 100 : (ttsProgress?.percent ?? 12)}%`}
+							style:width={`${ttsStatus === 'synthesizing' ? 88 : (ttsProgress?.percent ?? 18)}%`}
 						></div>
 					</div>
 				</div>
@@ -428,7 +641,7 @@
 									<button
 										type="button"
 										class="msg-room-btn"
-										onclick={() => onpickroom?.(s)}
+										onclick={() => handlePickRoom(s)}
 									>
 										<span class="font-mono">{s.kode_ruang}</span>
 										<span>{s.nama_ruang} ({s.kapasitas} kursi)</span>
@@ -497,11 +710,26 @@
 
 	<button
 		type="button"
-		class="ax-assist__fab btn btn-secondary"
-		aria-expanded={open}
-		onclick={() => (open ? closeDrawer() : (open = true))}
+		class="ax-assist__fab"
+		class:is-open={campusUi.assistantOpen}
+		class:is-active={ttsStatus === 'speaking' || sttState === 'listening'}
+		aria-label={campusUi.assistantOpen ? 'Tutup Asisten' : 'Cari Ruang Cepat'}
+		aria-expanded={campusUi.assistantOpen}
+		onclick={() => (campusUi.assistantOpen ? closeDrawer() : (campusUi.assistantOpen = true))}
 	>
-		{open ? 'Tutup Asisten' : 'Cari Ruang Cepat'}
+		<span class="ax-fab__portrait" aria-hidden="true">
+			<ChibiMiniAvatar
+				config={companionAvatar}
+				size={36}
+				cropBust={true}
+				eager={true}
+				label={`Ikon asisten ${activePersonaName}`}
+			/>
+		</span>
+		<span class="ax-fab__copy">
+			<span class="ax-fab__name">{campusUi.assistantOpen ? 'Tutup Asisten' : `Tanya ${activePersonaName}`}</span>
+			<span class="ax-fab__hint font-mono">AI Ruang A10</span>
+		</span>
 	</button>
 </div>
 
@@ -510,7 +738,7 @@
 		position: fixed;
 		right: 16px;
 		bottom: 16px;
-		z-index: 70;
+		z-index: 80;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-end;
@@ -519,8 +747,8 @@
 	}
 
 	.ax-assist__panel {
-		width: min(410px, calc(100vw - 24px));
-		max-height: min(80dvh, 640px);
+		width: min(430px, calc(100vw - 24px));
+		max-height: min(82dvh, 660px);
 		background-color: var(--bg-surface);
 		border: 1px solid var(--border-strong);
 		border-radius: var(--radius-lg);
@@ -532,28 +760,63 @@
 
 	.ax-assist__head {
 		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 8px;
+		flex-direction: column;
+		gap: 10px;
 		padding: 12px 14px;
 		background-color: var(--bg-sunken);
 		border-bottom: 1px solid var(--border-subtle);
 	}
 
+	.ax-assist__companion {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+
+	.companion-portrait {
+		border-radius: var(--radius-sm);
+		padding: 2px;
+		border: 1.5px solid var(--border-subtle);
+		background-color: var(--bg-surface);
+		transition: border-color 180ms ease;
+	}
+
+	.companion-portrait.is-talking {
+		border-color: var(--accent-terracotta);
+	}
+
 	.ax-assist__title-wrap {
 		min-width: 0;
+		flex: 1 1 auto;
 	}
 
 	.ax-assist__head strong {
 		display: block;
-		font-size: 0.95rem;
+		font-size: 0.94rem;
 		color: var(--text-primary);
 	}
 
 	.ax-assist__sub {
+		display: block;
 		font-size: 0.74rem;
 		color: var(--text-muted);
+	}
+
+	.voice-meter {
+		display: inline-flex;
+		align-items: flex-end;
+		gap: 3px;
+		height: 14px;
+		margin-top: 4px;
+	}
+
+	.voice-meter__bar {
+		width: 3px;
+		height: 14px;
+		border-radius: 2px;
+		background-color: var(--accent-terracotta);
+		transform-origin: bottom center;
+		transition: transform 60ms linear;
 	}
 
 	.ax-assist__head-actions {
@@ -561,6 +824,37 @@
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 6px;
+	}
+
+	.persona-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
+	.persona-pill,
+	.persona-sync {
+		min-height: 36px;
+		padding: 5px 10px;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-subtle);
+		background-color: var(--bg-surface);
+		color: var(--text-secondary);
+		font-family: inherit;
+		font-size: 0.74rem;
+		font-weight: 600;
+	}
+
+	.persona-pill[aria-pressed='true'] {
+		background-color: var(--accent-terracotta);
+		border-color: var(--accent-terracotta);
+		color: var(--text-on-brand);
+	}
+
+	.persona-sync[aria-pressed='true'] {
+		background-color: var(--brand-cobalt-soft);
+		border-color: var(--brand-cobalt);
+		color: var(--brand-cobalt);
 	}
 
 	.voice-toggle,
@@ -729,8 +1023,8 @@
 		flex-direction: column;
 		gap: 10px;
 		flex: 1 1 auto;
-		min-height: 150px;
-		max-height: 280px;
+		min-height: 140px;
+		max-height: 240px;
 		overflow-y: auto;
 		padding: 12px 14px;
 	}
@@ -907,7 +1201,65 @@
 	}
 
 	.ax-assist__fab {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 50px;
+		padding: 5px 15px 5px 7px;
+		border-radius: 999px;
+		border: 1.5px solid color-mix(in srgb, var(--accent-terracotta) 65%, var(--border-strong));
+		background-color: var(--bg-surface);
+		color: var(--text-primary);
+		font-family: var(--font-sans);
 		box-shadow: var(--shadow-drawer);
+		transition:
+			transform 150ms ease,
+			border-color 150ms ease,
+			background-color 150ms ease;
+	}
+
+	.ax-assist__fab:hover {
+		transform: translateY(-2px);
+		border-color: var(--accent-terracotta);
+		background-color: var(--bg-elevated);
+	}
+
+	.ax-assist__fab.is-open,
+	.ax-assist__fab.is-active {
+		border-color: var(--accent-terracotta);
+		background-color: var(--accent-terracotta-soft);
+	}
+
+	.ax-fab__portrait {
+		width: 38px;
+		height: 38px;
+		border-radius: 50%;
+		overflow: hidden;
+		border: 1.5px solid var(--accent-terracotta);
+		background-color: var(--bg-sunken);
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+	}
+
+	.ax-fab__copy {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		line-height: 1.15;
+	}
+
+	.ax-fab__name {
+		font-size: 0.84rem;
+		font-weight: 800;
+		color: var(--text-primary);
+	}
+
+	.ax-fab__hint {
+		font-size: 0.65rem;
+		font-weight: 700;
+		color: var(--accent-terracotta);
+		letter-spacing: 0.04em;
 	}
 
 	.sr-only {
@@ -923,6 +1275,8 @@
 		.ax-assist__close,
 		.voice-toggle,
 		.voice-stop,
+		.persona-pill,
+		.persona-sync,
 		.voice-alert__btn,
 		.msg-speak-btn,
 		.msg-room-btn,
@@ -935,8 +1289,10 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.listening-dot {
+		.listening-dot,
+		.voice-meter__bar {
 			animation: none;
+			transition: none;
 		}
 	}
 </style>

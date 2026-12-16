@@ -4,8 +4,8 @@
 	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
-	import AxAssistantDrawer from '#lib/components/lyfeeax/AxAssistantDrawer.svelte';
 	import BuildingViewer3D from '#lib/studio/components/campus/BuildingViewer3D.svelte';
+	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import HotspotLayer from '#lib/studio/components/campus/HotspotLayer.svelte';
 	import type { HotspotProjection } from '#lib/studio/data/hotspots.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
@@ -98,7 +98,25 @@
 		)
 	);
 
-	const effectiveAvatar = $derived(data.user?.avatar_config ?? localAvatar ?? DEFAULT_AVATAR);
+	const effectiveAvatar = $derived(data.user?.avatar_config ?? localAvatar ?? campusUi.avatarConfig ?? DEFAULT_AVATAR);
+
+	let lastStudioActionSeq = 0;
+	$effect(() => {
+		const pending = campusUi.pendingAction;
+		if (!pending || pending.seq === lastStudioActionSeq) return;
+		lastStudioActionSeq = pending.seq;
+		const act = pending.action;
+		if (act.type === 'focus_floor') {
+			selectFloor(act.floor);
+		} else if (act.type === 'focus_room') {
+			const match = rooms.find((r) => r.kode_ruang === act.kode_ruang);
+			if (match) focusRoom(match);
+		} else if (act.type === 'toggle_a11y') {
+			accessibilityMode = act.enabled ?? !accessibilityMode;
+		} else if (act.type === 'open_avatar_customizer') {
+			avatarModalOpen = true;
+		}
+	});
 
 	const userCheckedInHere = $derived(
 		Boolean(
@@ -1113,10 +1131,9 @@
 	onclose={() => (avatarModalOpen = false)}
 	onsaved={(cfg) => {
 		localAvatar = cfg;
+		campusUi.setAvatar(cfg, true);
 	}}
 />
-
-<AxAssistantDrawer onpickroom={(r) => focusRoom(r)} />
 
 <style>
 	.spatial-shell {
@@ -1145,6 +1162,8 @@
 		width: 100%;
 		height: min(760px, calc(100dvh - 104px));
 		min-height: 580px;
+		--controls-left: 274px;
+		--controls-right: 158px;
 	}
 
 	.glb-stage {
@@ -1409,7 +1428,7 @@
 
 	.avatar-presence-bar {
 		position: absolute;
-		bottom: 72px;
+		top: 114px;
 		left: 274px;
 		z-index: 5;
 		max-width: min(460px, calc(100% - 290px));

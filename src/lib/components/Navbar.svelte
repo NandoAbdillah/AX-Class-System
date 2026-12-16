@@ -1,15 +1,16 @@
 <script>
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 
 	let { user = null } = $props();
 	let menuOpen = $state(false);
-	let theme = $state('light');
+	let theme = $state('dark');
 
 	const navLinks = [
 		{ href: '/', label: 'Beranda' },
-		{ href: '/studio', label: 'Virtual Gedung A10' },
-		{ href: '/booking', label: 'Jadwal & Booking' }
+		{ href: '/studio', label: 'Peta 3D' },
+		{ href: '/booking', label: 'Jadwal & Sewa' }
 	];
 
 	/** @param {string} href */
@@ -31,6 +32,11 @@
 		} catch {}
 	}
 
+	function openA11y() {
+		closeMenu();
+		campusUi.a11yPanelOpen = true;
+	}
+
 	/** @param {KeyboardEvent} event */
 	function handleKeydown(event) {
 		if (event.key === 'Escape' && menuOpen) {
@@ -40,23 +46,39 @@
 
 	onMount(() => {
 		const current = document.documentElement.dataset.theme;
-		theme = current === 'dark' ? 'dark' : 'light';
+		theme = current === 'light' ? 'light' : 'dark';
 	});
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<header class="site-header">
+<header class="site-header" data-theme-active={theme}>
+	<div class="header-hud-frame" aria-hidden="true">
+		<svg viewBox="0 0 1440 76" preserveAspectRatio="none" fill="none">
+			<path
+				d="M 16 14 L 16 42 L 42 64 L 418 64 L 444 48 L 996 48 L 1022 64 L 1398 64 L 1424 42 L 1424 14"
+				class="hud-frame-outer"
+				stroke-width="1.35"
+			/>
+			<path
+				d="M 78 69 L 368 69 M 1072 69 L 1362 69"
+				class="hud-frame-accent"
+				stroke-width="2"
+				stroke-linecap="round"
+			/>
+		</svg>
+	</div>
+
 	<nav class="navbar container" aria-label="Navigasi utama LyfeeAX">
 		<a href="/" class="brand" onclick={closeMenu}>
-			<img src="/images/unesa.png" alt="Logo UNESA" width="36" height="36" />
+			<img src="/images/unesa.png" alt="Logo UNESA" width="36" height="36" data-a11y-keep="true" />
 			<span class="brand-text">
 				<strong class="brand-name">LyfeeAX</strong>
-				<span class="brand-sub">Gedung A10 UNESA</span>
+				<span class="brand-sub">Gedung A10, Teknik Informatika UNESA</span>
 			</span>
 		</a>
 
-		<ul class="nav-links">
+		<ul class="nav-pill-group">
 			{#each navLinks as link (link.href)}
 				<li>
 					<a
@@ -69,6 +91,17 @@
 					</a>
 				</li>
 			{/each}
+			<li>
+				<button
+					type="button"
+					class="nav-link nav-link--btn"
+					class:active={campusUi.a11yPanelOpen}
+					aria-expanded={campusUi.a11yPanelOpen}
+					onclick={openA11y}
+				>
+					Aksesibilitas
+				</button>
+			</li>
 		</ul>
 
 		<div class="nav-actions">
@@ -79,13 +112,13 @@
 				aria-label={theme === 'dark' ? 'Ganti ke tema terang' : 'Ganti ke tema gelap'}
 			>
 				{#if theme === 'dark'}
-					<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+					<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
 						<circle cx="10" cy="10" r="4" />
 						<path d="M10 2v2m0 12v2M2 10h2m12 0h2m-2.9-5.1l-1.4 1.4M6.3 13.7l-1.4 1.4m0-10.2l1.4 1.4m7.4 7.4l1.4 1.4" stroke-linecap="round" />
 					</svg>
 					<span>Terang</span>
 				{:else}
-					<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+					<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
 						<path d="M16.5 11.8A6.8 6.8 0 0 1 8.2 3.5a6.8 6.8 0 1 0 8.3 8.3Z" stroke-linejoin="round" />
 					</svg>
 					<span>Gelap</span>
@@ -98,11 +131,11 @@
 					<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
 				</div>
 				<form method="POST" action="/login?/logout">
-					<button type="submit" class="btn btn-outline btn-sm">Keluar</button>
+					<button type="submit" class="btn btn-outline btn-sm nav-pill-cta">Keluar</button>
 				</form>
 			{:else}
-				<a href="/login" class="btn btn-outline btn-sm">Masuk</a>
-				<a href="/register" class="btn btn-primary btn-sm">Daftar</a>
+				<a href="/login" class="nav-auth-ghost">Masuk</a>
+				<a href="/register" class="nav-auth-cta">Daftar</a>
 			{/if}
 		</div>
 
@@ -140,6 +173,10 @@
 				</a>
 			{/each}
 
+			<button type="button" class="mobile-link mobile-link--btn" onclick={openA11y}>
+				Aksesibilitas
+			</button>
+
 			{#if user}
 				<div class="mobile-user">
 					<span>{user.nama_lengkap} ({user.peran})</span>
@@ -163,43 +200,70 @@
 		position: sticky;
 		top: 0;
 		z-index: 60;
-		background-color: var(--bg-surface);
-		border-bottom: 1px solid var(--border-subtle);
+		background-color: color-mix(in srgb, var(--bg-canvas) 92%, transparent);
+		border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+	}
+
+	.header-hud-frame {
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		overflow: hidden;
+	}
+
+	.header-hud-frame svg {
+		width: 100%;
+		height: 100%;
+		display: block;
+	}
+
+	.hud-frame-outer {
+		stroke: color-mix(in srgb, var(--accent-terracotta) 48%, var(--border-strong));
+	}
+
+	.hud-frame-accent {
+		stroke: var(--accent-terracotta);
+		opacity: 0.78;
 	}
 
 	.navbar {
-		min-height: 68px;
+		position: relative;
+		z-index: 2;
+		min-height: 74px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 16px;
+		gap: 14px;
 	}
 
 	.brand {
 		display: inline-flex;
 		align-items: center;
-		gap: 10px;
+		gap: 11px;
 		text-decoration: none;
 		color: var(--text-primary);
 		min-height: 44px;
+		min-width: 0;
 	}
 
 	.brand img {
 		width: 36px;
 		height: 36px;
 		object-fit: contain;
+		flex-shrink: 0;
 	}
 
 	.brand-text {
 		display: flex;
 		flex-direction: column;
 		line-height: 1.15;
+		min-width: 0;
 	}
 
 	.brand-name {
 		font-family: var(--font-display);
-		font-size: 1.15rem;
-		font-weight: 700;
+		font-size: 1.18rem;
+		font-weight: 800;
 		letter-spacing: -0.02em;
 	}
 
@@ -207,26 +271,40 @@
 		font-size: 0.72rem;
 		color: var(--text-muted);
 		font-weight: 500;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
-	.nav-links {
+	.nav-pill-group {
 		list-style: none;
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
+		padding: 5px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--border-strong) 75%, transparent);
+		background-color: var(--bg-surface);
+		box-shadow: 0 8px 24px rgba(5, 8, 17, 0.14);
 	}
 
 	.nav-link {
 		display: inline-flex;
 		align-items: center;
-		min-height: 44px;
-		padding: 8px 14px;
-		border-radius: var(--radius-sm);
+		min-height: 38px;
+		padding: 6px 15px;
+		border-radius: 999px;
+		border: 1px solid transparent;
+		background: transparent;
 		color: var(--text-secondary);
 		text-decoration: none;
-		font-size: 0.9rem;
+		font-family: inherit;
+		font-size: 0.86rem;
 		font-weight: 600;
-		transition: background-color 140ms ease, color 140ms ease;
+		transition:
+			background-color 150ms ease,
+			border-color 150ms ease,
+			color 150ms ease;
 	}
 
 	.nav-link:hover {
@@ -235,14 +313,66 @@
 	}
 
 	.nav-link.active {
-		background-color: var(--brand-cobalt-soft);
-		color: var(--brand-cobalt);
+		background-color: var(--bg-elevated);
+		border-color: color-mix(in srgb, var(--accent-terracotta) 48%, var(--border-strong));
+		color: var(--text-primary);
 	}
 
 	.nav-actions {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
+	}
+
+	.nav-auth-ghost,
+	.nav-auth-cta {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 40px;
+		padding: 8px 18px;
+		border-radius: 999px;
+		font-size: 0.85rem;
+		font-weight: 700;
+		text-decoration: none;
+		transition:
+			background-color 150ms ease,
+			border-color 150ms ease,
+			transform 150ms ease;
+	}
+
+	.nav-auth-ghost {
+		background-color: var(--bg-surface);
+		border: 1px solid var(--border-strong);
+		color: var(--text-primary);
+	}
+
+	.nav-auth-ghost:hover {
+		background-color: var(--bg-elevated);
+		border-color: var(--accent-terracotta);
+	}
+
+	.nav-auth-cta {
+		background: linear-gradient(180deg, #f27c38 0%, #c84b15 100%);
+		border: 1px solid #ff9d5c;
+		color: #ffffff;
+		box-shadow: 0 6px 18px rgba(200, 75, 21, 0.28);
+	}
+
+	:global([data-theme='light']) .nav-auth-cta {
+		background: var(--accent-terracotta);
+		border-color: var(--accent-terracotta);
+		color: #ffffff;
+	}
+
+	.nav-auth-cta:hover {
+		transform: translateY(-1px);
+	}
+
+	.nav-pill-cta {
+		border-radius: 999px;
+		padding-left: 16px;
+		padding-right: 16px;
 	}
 
 	.theme-btn {
@@ -252,11 +382,11 @@
 		min-height: 40px;
 		padding: 7px 12px;
 		border: 1px solid var(--border-subtle);
-		border-radius: var(--radius-sm);
-		background-color: var(--bg-sunken);
+		border-radius: 999px;
+		background-color: var(--bg-surface);
 		color: var(--text-primary);
 		font-family: inherit;
-		font-size: 0.82rem;
+		font-size: 0.8rem;
 		font-weight: 600;
 	}
 
@@ -269,15 +399,15 @@
 		align-items: center;
 		gap: 8px;
 		padding: 5px 10px;
-		border-radius: var(--radius-sm);
+		border-radius: 999px;
 		background-color: var(--bg-sunken);
 		border: 1px solid var(--border-subtle);
-		font-size: 0.84rem;
+		font-size: 0.82rem;
 	}
 
 	.user-name {
 		font-weight: 600;
-		max-width: 130px;
+		max-width: 120px;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -288,7 +418,7 @@
 		border-radius: var(--radius-xs);
 		background-color: var(--accent-terracotta-soft);
 		color: var(--accent-terracotta);
-		font-size: 0.74rem;
+		font-size: 0.72rem;
 		font-weight: 600;
 	}
 
@@ -325,8 +455,13 @@
 		min-height: 44px;
 		padding: 8px 12px;
 		border-radius: var(--radius-sm);
+		border: 0;
+		background: transparent;
+		text-align: left;
 		text-decoration: none;
 		color: var(--text-primary);
+		font-family: inherit;
+		font-size: 0.94rem;
 		font-weight: 600;
 	}
 
@@ -355,9 +490,14 @@
 		width: 100%;
 	}
 
-	@media (max-width: 900px) {
-		.nav-links,
+	@media (max-width: 960px) {
+		.header-hud-frame,
+		.nav-pill-group,
 		.nav-actions {
+			display: none;
+		}
+
+		.brand-sub {
 			display: none;
 		}
 

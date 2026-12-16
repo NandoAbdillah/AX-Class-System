@@ -83,6 +83,7 @@
 		avatarConfig?: Partial<AvatarConfig> | Record<string, unknown> | null;
 		cameraMode?: CameraMode;
 		compact?: boolean;
+		heroMode?: boolean;
 		insetRightPx?: number;
 		onselectroom?: (room: TwinRoom) => void;
 		onavatarroomchange?: (room: TwinRoom | null) => void;
@@ -97,6 +98,7 @@
 		avatarConfig = null,
 		cameraMode = 'overview',
 		compact = false,
+		heroMode = false,
 		insetRightPx = 0,
 		onselectroom,
 		onavatarroomchange,
@@ -109,6 +111,7 @@
 	let bubblePins = $state<ProjectedBubblePin[]>([]);
 	let stairPins = $state<Array<{ id: 'north' | 'south'; label: string; x: number; y: number; visible: boolean }>>([]);
 	let nearStair = $state<'north' | 'south' | null>(null);
+	let hoveredRoomCode = $state<string | null>(null);
 	let webglReady = $state(false);
 	let webglError = $state('');
 	let currentAvatarRoomCode = $state<string | null>(null);
@@ -128,12 +131,15 @@
 	let lastBuiltFloor: FloorKey | null = null;
 	let playerSprite: THREE.Sprite | null = null;
 	let playerShadow: THREE.Mesh | null = null;
+	let playerBeacon: THREE.Mesh | null = null;
 	let playerTexture: THREE.CanvasTexture | null = null;
+	let brickTexture: THREE.CanvasTexture | null = null;
 	let a11yGroup: THREE.Group | null = null;
 
 	let hemiLight: THREE.HemisphereLight | null = null;
 	let sunLight: THREE.DirectionalLight | null = null;
 	let fillLight: THREE.DirectionalLight | null = null;
+	let roomWarmLights: THREE.PointLight[] = [];
 
 	let raycaster: THREE.Raycaster | null = null;
 	let pointerVec: THREE.Vector2 | null = null;
@@ -310,12 +316,15 @@
 			if (floorGroup) disposeGroup(floorGroup);
 			if (occupantGroup) disposeGroup(occupantGroup);
 			playerTexture?.dispose();
+			brickTexture?.dispose();
 			renderer?.dispose();
 			scene?.clear();
 			three = null;
 			renderer = null;
 			scene = null;
 			camera = null;
+			brickTexture = null;
+			roomWarmLights = [];
 			lastBuiltFloor = null;
 		};
 	});
@@ -354,7 +363,7 @@
 		renderer.setSize(viewW, viewH, false);
 
 		scene = new three.Scene();
-		camera = new three.PerspectiveCamera(compact ? 36 : 38, viewW / viewH, 0.2, 200);
+		camera = new three.PerspectiveCamera(heroMode ? 36 : compact ? 36 : 38, viewW / viewH, 0.2, 200);
 
 		hemiLight = new three.HemisphereLight(0xf0f6ff, 0x334155, 1.15);
 		sunLight = new three.DirectionalLight(0xfffaf0, 1.45);
@@ -390,13 +399,27 @@
 		scene.add(walkPlane);
 
 		// Player walkable chibi sprite + soft contact shadow
-		const shadowGeo = new three.CircleGeometry(0.34, 20);
+		const shadowGeo = new three.CircleGeometry(0.38, 24);
 		shadowGeo.rotateX(-Math.PI / 2);
 		playerShadow = new three.Mesh(
 			shadowGeo,
-			new three.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.28, depthWrite: false })
+			new three.MeshBasicMaterial({ color: 0x090d16, transparent: true, opacity: 0.34, depthWrite: false })
 		);
 		playerShadow.position.set(avatarPos.x, 0.24, avatarPos.z);
+
+		// Glowing architectural waypoint pedestal under active user avatar
+		const beaconGeo = new three.RingGeometry(0.46, 0.68, 32);
+		beaconGeo.rotateX(-Math.PI / 2);
+		playerBeacon = new three.Mesh(
+			beaconGeo,
+			new three.MeshBasicMaterial({
+				color: 0xf59e0b,
+				transparent: true,
+				opacity: 0.78,
+				depthWrite: false
+			})
+		);
+		playerBeacon.position.set(avatarPos.x, 0.248, avatarPos.z);
 
 		const initTex = createPlaceholderTexture();
 		playerTexture = initTex;
@@ -407,10 +430,10 @@
 			depthWrite: false
 		});
 		playerSprite = new three.Sprite(spriteMat);
-		playerSprite.scale.set(1.18, 1.77, 1);
+		playerSprite.scale.set(1.22, 1.83, 1);
 		playerSprite.position.set(avatarPos.x, 1.08, avatarPos.z);
 		playerSprite.renderOrder = 10;
-		scene.add(playerShadow, playerSprite);
+		scene.add(playerShadow, playerBeacon, playerSprite);
 
 		applyThemeLights(docTheme());
 		rebuildFloor(activeFloor);
@@ -470,24 +493,58 @@
 		}
 	}
 
+	function getBrickTexture(): THREE.CanvasTexture | null {
+		if (!three) return null;
+		if (brickTexture) return brickTexture;
+		const c = document.createElement('canvas');
+		c.width = 128;
+		c.height = 128;
+		const ctx = c.getContext('2d');
+		if (ctx) {
+			ctx.fillStyle = '#3c251d';
+			ctx.fillRect(0, 0, 128, 128);
+			const brickH = 14;
+			const brickW = 30;
+			for (let row = 0; row < 10; row++) {
+				const offset = row % 2 === 0 ? 0 : brickW / 2;
+				for (let col = -1; col < 6; col++) {
+					const shade = ((row * 7 + col * 13) % 4) * 6;
+					ctx.fillStyle = `rgb(${150 + shade}, ${66 + Math.floor(shade * 0.6)}, ${42 + Math.floor(shade * 0.4)})`;
+					ctx.fillRect(col * (brickW + 2) + offset, row * (brickH + 2), brickW, brickH);
+				}
+			}
+		}
+		const tex = new three.CanvasTexture(c);
+		tex.wrapS = three.RepeatWrapping;
+		tex.wrapT = three.RepeatWrapping;
+		tex.repeat.set(5, 2);
+		tex.colorSpace = three.SRGBColorSpace;
+		brickTexture = tex;
+		return tex;
+	}
+
 	function applyThemeLights(theme: 'light' | 'dark'): void {
 		if (!hemiLight || !sunLight || !fillLight) return;
 		if (theme === 'dark') {
 			hemiLight.color.set(0x9ec5ff);
 			hemiLight.groundColor.set(0x0b101b);
 			hemiLight.intensity = 1.05;
-			sunLight.color.set(0xdcebff);
-			sunLight.intensity = 1.35;
-			fillLight.color.set(0xf26b30);
-			fillLight.intensity = 0.5;
+			sunLight.color.set(0xfff0d6);
+			sunLight.intensity = 1.38;
+			fillLight.color.set(0xf59e0b);
+			fillLight.intensity = 0.56;
 		} else {
 			hemiLight.color.set(0xffffff);
 			hemiLight.groundColor.set(0x64748b);
-			hemiLight.intensity = 1.18;
+			hemiLight.intensity = 1.22;
 			sunLight.color.set(0xfff9ee);
-			sunLight.intensity = 1.48;
+			sunLight.intensity = 1.52;
 			fillLight.color.set(0xc84b15);
-			fillLight.intensity = 0.3;
+			fillLight.intensity = 0.34;
+		}
+		const warmIntensity = theme === 'dark' ? 2.5 : 1.05;
+		for (const pl of roomWarmLights) {
+			pl.intensity = warmIntensity;
 		}
 	}
 
@@ -496,10 +553,37 @@
 		disposeGroup(floorGroup);
 		roomFloorMeshes.clear();
 		stairMeshes = [];
+		roomWarmLights = [];
 		a11yGroup = null;
 
 		const pal = paletteForTheme(docTheme());
 		const specs = getFloorRoomsSpec(floor);
+		const brickTex = getBrickTexture();
+
+		// Architectural lower masonry plinth & facade gives diorama solid 3D weight
+		const plinthMat = brickTex
+			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.78, metalness: 0.06 })
+			: new three.MeshStandardMaterial({ color: 0x8f432b, roughness: 0.8 });
+		const plinthCapMat = new three.MeshStandardMaterial({ color: pal.slabEdge, roughness: 0.85 });
+		const plinthParts: Array<[number, number, number, number]> = [
+			[0, -9.5, 24.4, 9.2],
+			[7.0, 0.5, 10.4, 11.2],
+			[0, 10.0, 24.4, 8.2]
+		];
+		for (const [cx, cz, w, d] of plinthParts) {
+			const plinth = new three.Mesh(new three.BoxGeometry(w, 1.55, d), [
+				plinthMat,
+				plinthMat,
+				plinthCapMat,
+				plinthCapMat,
+				plinthMat,
+				plinthMat
+			]);
+			plinth.position.set(cx, -1.02, cz);
+			plinth.receiveShadow = true;
+			plinth.castShadow = true;
+			floorGroup.add(plinth);
+		}
 
 		// Base C-shaped slab: North Wing, East Spine, South Wing
 		const slabMat = new three.MeshStandardMaterial({ color: pal.slab, roughness: 0.85 });
@@ -533,10 +617,25 @@
 			floorGroup.add(c);
 		}
 
+		// Warm classroom interior illumination casts cozy amber depth inside cutaway rooms
+		const warmIntensity = docTheme() === 'dark' ? 2.5 : 1.05;
+		for (const [lx, lz] of [
+			[-5.5, -10.5],
+			[6.8, -10.0],
+			[8.2, 0.5],
+			[-4.2, 10.2],
+			[6.8, 10.2]
+		]) {
+			const pl = new three.PointLight(0xffbd6b, warmIntensity, 16, 1.7);
+			pl.position.set(lx, 2.4, lz);
+			floorGroup.add(pl);
+			roomWarmLights.push(pl);
+		}
+
 		// Inner courtyard void plaza on West side so C-shape matches Denah A10
 		const yardMat = new three.MeshStandardMaterial({ color: pal.courtyard, roughness: 0.95 });
-		const yard = new three.Mesh(new three.BoxGeometry(13.6, 0.14, 10.6), yardMat);
-		yard.position.set(-5.0, -0.22, 0.5);
+		const yard = new three.Mesh(new three.BoxGeometry(13.6, 1.72, 10.6), yardMat);
+		yard.position.set(-5.0, -1.02, 0.5);
 		yard.receiveShadow = true;
 		floorGroup.add(yard);
 
@@ -545,14 +644,49 @@
 		lawn.position.set(-5.2, -0.12, 0.5);
 		floorGroup.add(lawn);
 
-		// Two minimalist architectural courtyard trees
+		// Courtyard crossing walkways, benches & QR check-in kiosk at South entrance
+		const stonePathMat = new three.MeshStandardMaterial({ color: pal.slabEdge, roughness: 0.86 });
+		const pathEW = new three.Mesh(new three.BoxGeometry(10.6, 0.07, 1.25), stonePathMat);
+		pathEW.position.set(-4.8, -0.11, 0.5);
+		const pathNS = new three.Mesh(new three.BoxGeometry(1.35, 0.07, 7.6), stonePathMat);
+		pathNS.position.set(-5.2, -0.11, 0.5);
+		floorGroup.add(pathEW, pathNS);
+
+		const benchMat = new three.MeshStandardMaterial({ color: pal.wood, roughness: 0.72 });
+		for (const [bx, bz] of [[-7.2, 1.9], [-2.9, -1.2]]) {
+			const bench = new three.Mesh(new three.BoxGeometry(1.4, 0.34, 0.48), benchMat);
+			bench.position.set(bx, 0.06, bz);
+			bench.castShadow = true;
+			floorGroup.add(bench);
+		}
+
+		// QR Check-in Kiosk plinth beside courtyard entry
+		const kioskFrame = new three.Mesh(
+			new three.BoxGeometry(0.65, 1.45, 0.32),
+			new three.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
+		);
+		kioskFrame.position.set(-9.4, 0.85, 6.2);
+		kioskFrame.castShadow = true;
+		const kioskScreen = new three.Mesh(
+			new three.BoxGeometry(0.48, 0.62, 0.04),
+			new three.MeshStandardMaterial({
+				color: 0xf59e0b,
+				emissive: 0xf06e2d,
+				emissiveIntensity: 0.85,
+				roughness: 0.25
+			})
+		);
+		kioskScreen.position.set(-9.4, 1.12, 6.37);
+		floorGroup.add(kioskFrame, kioskScreen);
+
+		// Architectural courtyard trees
 		const trunkMat = new three.MeshStandardMaterial({ color: 0x6b4f3a });
 		const leafMat = new three.MeshStandardMaterial({ color: 0x2f855a });
-		for (const [tx, tz] of [[-7.6, -1.2], [-3.2, 2.1]]) {
-			const trunk = new three.Mesh(new three.CylinderGeometry(0.16, 0.22, 1.4, 8), trunkMat);
-			trunk.position.set(tx, 0.55, tz);
+		for (const [tx, tz] of [[-7.6, -1.2], [-3.2, 2.1], [-8.2, 2.8]]) {
+			const trunk = new three.Mesh(new three.CylinderGeometry(0.16, 0.22, 1.5, 8), trunkMat);
+			trunk.position.set(tx, 0.6, tz);
 			const crown = new three.Mesh(new three.DodecahedronGeometry(0.95, 0), leafMat);
-			crown.position.set(tx, 1.55, tz);
+			crown.position.set(tx, 1.62, tz);
 			crown.castShadow = true;
 			floorGroup.add(trunk, crown);
 		}
@@ -561,16 +695,18 @@
 		buildStairwell(floorGroup, BUILDING_FOOTPRINT.northStair.x, BUILDING_FOOTPRINT.northStair.z, pal, 'north');
 		buildStairwell(floorGroup, BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z, pal, 'south');
 
-		// Outer low cutaway perimeter rim
-		const outerWallMat = new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.75 });
+		// Outer brick perimeter walls + cutaway front wall
+		const outerWallMat = brickTex
+			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.78 })
+			: new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.75 });
 		const lowFrontMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.8 });
-		addWallSegment(floorGroup, 0, -14.0, 24.0, 0.18, 1.55, outerWallMat);
-		addWallSegment(floorGroup, 12.0, 0, 0.18, 28.0, 1.55, outerWallMat);
-		addWallSegment(floorGroup, -12.0, -9.5, 0.18, 9.0, 1.35, outerWallMat);
-		addWallSegment(floorGroup, -12.0, 10.0, 0.18, 8.0, 1.05, lowFrontMat);
-		addWallSegment(floorGroup, 0, 14.0, 24.0, 0.18, 0.85, lowFrontMat);
-		// Courtyard inner glass/parapet edge
-		addWallSegment(floorGroup, 2.0, 0.5, 0.14, 11.0, 0.55, lowFrontMat);
+		addWallSegment(floorGroup, 0, -14.0, 24.0, 0.22, 1.65, outerWallMat);
+		addWallSegment(floorGroup, 12.0, 0, 0.22, 28.0, 1.65, outerWallMat);
+		addWallSegment(floorGroup, -12.0, -9.5, 0.22, 9.0, 1.45, outerWallMat);
+		addWallSegment(floorGroup, -12.0, 10.0, 0.2, 8.0, 1.05, lowFrontMat);
+		addWallSegment(floorGroup, 0, 14.0, 24.0, 0.2, 0.88, lowFrontMat);
+		// Courtyard inner parapet glass rail
+		addWallSegment(floorGroup, 2.0, 0.5, 0.14, 11.0, 0.58, lowFrontMat);
 
 		// Build every room on this floor with clickable slab, cutaway walls, doorway & furniture
 		for (const spec of specs) {
@@ -834,14 +970,14 @@
 			}
 		}
 		if (floor === 'auditorium') {
-			targetLook = { x: insetRightPx > 0 ? 4.8 : 2.8, y: 0.5, z: -9.5 };
-			targetRadius = compact ? 23 : insetRightPx > 0 ? 27 : 22;
+			targetLook = { x: insetRightPx > 0 ? 4.8 : 2.6, y: 0.5, z: -9.5 };
+			targetRadius = compact ? 23 : insetRightPx > 0 ? 27 : heroMode ? 26 : 22;
 			targetPolar = 0.85;
 			return;
 		}
-		targetLook = { x: insetRightPx > 0 ? 3.4 : 0.4, y: 0.4, z: 0.3 };
-		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : 31;
-		targetPolar = 0.84;
+		targetLook = { x: insetRightPx > 0 ? 3.4 : heroMode ? 0.2 : 0.4, y: heroMode ? 0.2 : 0.4, z: heroMode ? 0.4 : 0.3 };
+		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : heroMode ? 36.5 : 31;
+		targetPolar = heroMode ? 0.86 : 0.84;
 	}
 
 	function currentFloorNumber(): number {
@@ -1005,6 +1141,13 @@
 			}
 			playerSprite.position.set(avatarPos.x, 1.08 + bobY, avatarPos.z);
 			playerShadow.position.set(avatarPos.x, 0.27, avatarPos.z);
+			if (playerBeacon) {
+				playerBeacon.position.set(avatarPos.x, 0.248, avatarPos.z);
+				if (!reducedMotion) {
+					const pulse = 1 + Math.sin(now * 0.004) * 0.1;
+					playerBeacon.scale.set(pulse, 1, pulse);
+				}
+			}
 		}
 
 		// Detect room entry
@@ -1085,10 +1228,11 @@
 		projVec.set(avatarPos.x, 2.55, avatarPos.z);
 		projVec.project(camera);
 		const pVis = projVec.z > -1 && projVec.z < 1;
+		const floorLabel = activeFloor === 'auditorium' ? 'Auditorium' : `Lantai ${activeFloor}`;
 		nextBubbles.push({
 			id: 'self-avatar',
 			name: 'Anda',
-			message: currentAvatarRoomCode ? `Di ${currentAvatarRoomCode}` : 'Koridor A10',
+			message: currentAvatarRoomCode ? `Di ${currentAvatarRoomCode}` : floorLabel,
 			isSelf: true,
 			x: (projVec.x * 0.5 + 0.5) * viewW,
 			y: (-projVec.y * 0.5 + 0.5) * viewH,
@@ -1146,7 +1290,18 @@
 	}
 
 	function handlePointerMove(event: PointerEvent): void {
-		if (!dragging) return;
+		if (!dragging) {
+			if (heroMode && containerEl && camera && raycaster && pointerVec) {
+				const rect = containerEl.getBoundingClientRect();
+				pointerVec.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+				pointerVec.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+				raycaster.setFromCamera(pointerVec, camera);
+				const hits = raycaster.intersectObjects(Array.from(roomFloorMeshes.values()), false);
+				const hitCode = hits.length > 0 ? ((hits[0].object.userData?.roomCode as string) ?? null) : null;
+				if (hitCode !== hoveredRoomCode) hoveredRoomCode = hitCode;
+			}
+			return;
+		}
 		const dx = event.clientX - lastX;
 		const dy = event.clientY - lastY;
 		lastX = event.clientX;
@@ -1278,6 +1433,7 @@
 <div
 	class="diorama-stage"
 	class:is-compact={compact}
+	class:is-hero={heroMode}
 	bind:this={containerEl}
 	role="region"
 	aria-label={`Diorama 3D Gedung A10 Lantai ${activeFloor}. Seret untuk memutar, klik ruangan untuk berjalan dan memilih ruang.`}
@@ -1285,6 +1441,7 @@
 	onpointermove={handlePointerMove}
 	onpointerup={handlePointerUp}
 	onpointercancel={handlePointerUp}
+	onpointerleave={() => (hoveredRoomCode = null)}
 >
 	<canvas bind:this={canvasEl} class="diorama-canvas"></canvas>
 
@@ -1297,8 +1454,9 @@
 	<!-- Projected Room Architectural Labels (clickable via 3D room slab or #jump-room) -->
 	<div class="diorama-pins" aria-hidden="true">
 		{#each roomPins as pin (pin.kode)}
-			{#if pin.visible}
-				{@const isSel = selectedRoomId !== null && pin.roomId === selectedRoomId}
+			{@const isSel = selectedRoomId !== null && pin.roomId === selectedRoomId}
+			{@const showPin = !heroMode || isSel || hoveredRoomCode === pin.kode || pin.occupantCount > 0}
+			{#if pin.visible && showPin}
 				<span
 					class="room-pin"
 					class:is-busy={pin.status === 'dipakai'}
@@ -1316,7 +1474,7 @@
 		{/each}
 
 		{#each stairPins as st (st.id)}
-			{#if st.visible}
+			{#if st.visible && (!heroMode || nearStair === st.id)}
 				<span
 					class="stair-pin"
 					class:is-near={nearStair === st.id}
@@ -1362,7 +1520,7 @@
 		</div>
 	{/if}
 
-	{#if !compact}
+	{#if !compact && !heroMode}
 		<div
 			class="diorama-controls"
 			style:--controls-right={insetRightPx > 0 ? `${insetRightPx + 16}px` : '14px'}
@@ -1460,7 +1618,7 @@
 		position: relative;
 		width: 100%;
 		height: 100%;
-		min-height: 540px;
+		min-height: 360px;
 		border-radius: var(--radius-lg);
 		overflow: hidden;
 		background:
@@ -1481,10 +1639,19 @@
 		height: 380px;
 	}
 
+	.diorama-stage.is-hero {
+		background: transparent;
+		border: 0;
+		border-radius: 0;
+		min-height: 460px;
+	}
+
 	.diorama-canvas {
+		position: absolute;
+		inset: 0;
 		display: block;
-		width: 100%;
-		height: 100%;
+		width: 100% !important;
+		height: 100% !important;
 	}
 
 	.diorama-status {
@@ -1618,7 +1785,7 @@
 
 	@media (min-width: 1080px) {
 		.diorama-controls {
-			left: 274px;
+			left: var(--controls-left, 14px);
 		}
 	}
 

@@ -20,7 +20,7 @@
 		margin-top: auto;
 		border-top: 1px solid var(--border-subtle);
 		background-color: var(--bg-surface);
-		padding: 24px 0;
+		padding: 24px 0 84px;
 	}
 
 	.footer-inner {
@@ -58,9 +58,12 @@
 		text-decoration: none;
 		font-size: 0.88rem;
 		font-weight: 500;
+		min-width: 44px;
 		min-height: 44px;
+		padding: 0 6px;
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
 	}
 
 	.footer-links a:hover {

@@ -58,8 +58,9 @@ function cleanSpokenReply(text) {
 /**
  * @param {Array<Record<string, any>>} rooms
  * @param {Array<Record<string, any>>} todayBookings
+ * @param {'female' | 'male'} [persona]
  */
-function buildSystemInstruction(rooms, todayBookings) {
+function buildSystemInstruction(rooms, todayBookings, persona = 'female') {
 	const roomLines = rooms
 		.map((r) => {
 			const occupants = Array.isArray(r.occupants) ? r.occupants.length : 0;
@@ -83,10 +84,16 @@ function buildSystemInstruction(rooms, todayBookings) {
 		})
 		.join('\n');
 
+	const personaLine =
+		persona === 'male'
+			? 'Kamu adalah Axa, teman cowok mahasiswa Teknik Informatika UNESA yang ramah, santai, cerdas, dan siap bantu navigasi Gedung A10.'
+			: 'Kamu adalah Lyfee, teman cewek mahasiswa Teknik Informatika UNESA yang ceria, imut, hangat, antusias, dan ramah saat berbicara.';
+
 	return [
-		'Kamu adalah Asisten Ruang LyfeeAX untuk Gedung A10 UNESA.',
-		'Jawab dalam Bahasa Indonesia yang alami, ramah, dan percakapan lisan yang jelas didengar.',
-		'Gunakan 1 sampai 3 kalimat pendek berbentuk paragraf biasa tanpa bullet atau daftar bernomor.',
+		personaLine,
+		'Jawab dalam Bahasa Indonesia lisan yang natural seperti suara orang sungguhan saat mengobrol, bukan teks kaku.',
+		'Gunakan 1 sampai 3 kalimat pendek berbentuk paragraf biasa tanpa bullet, daftar bernomor, atau emoji.',
+		'Ajak pengguna berinteraksi secara alami bila relevan (misalnya menawarkan memandu ke lantai terkait atau membuka ruangan di denah 3D).',
 		'Jangan gunakan simbol markdown seperti *, #, `, atau tanda pisah em-dash.',
 		'Gunakan hanya data realtime Gedung A10 berikut dan riwayat percakapan untuk menjawab:',
 		'',
@@ -96,6 +103,48 @@ function buildSystemInstruction(rooms, todayBookings) {
 		'Jadwal dan Peminjaman Terdekat:',
 		bookingLines || 'Belum ada jadwal aktif terdekat.'
 	].join('\n');
+}
+
+/**
+ * Derive an interactive UI action & chibi emotion from the user query and matched rooms.
+ * @param {string} q
+ * @param {number | null} targetFloor
+ * @param {boolean} wantA11y
+ * @param {boolean} wantAudit
+ * @param {Array<Record<string, any>>} suggestions
+ */
+function inferInteractiveIntent(q, targetFloor, wantA11y, wantAudit, suggestions) {
+	if (q.includes('avatar') || q.includes('karakter') || q.includes('ganti baju')) {
+		return { emotion: 'winking', action: { type: 'open_avatar_customizer' } };
+	}
+	if (q.includes('menu aksesibilitas') || q.includes('disleksia') || q.includes('kontras') || q.includes('perbesar teks')) {
+		return { emotion: 'focused', action: { type: 'open_a11y_panel' } };
+	}
+	if (wantA11y) {
+		return { emotion: 'happy', action: { type: 'toggle_a11y', enabled: true } };
+	}
+	if (wantAudit) {
+		return { emotion: 'happy', action: { type: 'focus_floor', floor: 'auditorium' } };
+	}
+	if (q.includes('eksterior') || q.includes('gedung luar') || q.includes('tampak luar')) {
+		return { emotion: 'happy', action: { type: 'focus_floor', floor: '3d' } };
+	}
+	if (suggestions.length > 0 && (q.includes('buka') || q.includes('tunjuk') || q.includes('lihat') || q.includes('antar'))) {
+		const top = suggestions[0];
+		return {
+			emotion: 'happy',
+			action: {
+				type: 'focus_room',
+				kode_ruang: top.kode_ruang,
+				lantai: top.lantai,
+				tipe_ruang: top.tipe_ruang
+			}
+		};
+	}
+	if (targetFloor) {
+		return { emotion: 'happy', action: { type: 'focus_floor', floor: String(targetFloor) } };
+	}
+	return { emotion: suggestions.length > 0 ? 'happy' : 'thinking', action: null };
 }
 
 export async function POST({ request, locals }) {
@@ -114,6 +163,7 @@ export async function POST({ request, locals }) {
 		}
 
 		const history = sanitizeHistory(body?.history);
+		const persona = body?.persona === 'male' ? 'male' : 'female';
 
 		const snapshot = await getCampusSnapshot(
 			locals.user?.id_pengguna ?? null,
@@ -146,7 +196,8 @@ export async function POST({ request, locals }) {
 			tipe_ruang: r.tipe_ruang
 		}));
 
-		const systemInstruction = buildSystemInstruction(rooms, snapshot.todayBookings ?? []);
+		const intent = inferInteractiveIntent(q, targetFloor, wantA11y, wantAudit, suggestions);
+		const systemInstruction = buildSystemInstruction(rooms, snapshot.todayBookings ?? [], persona);
 		const aiResult = await getDefaultGeminiClient().generateReply({
 			systemInstruction,
 			query,
@@ -161,9 +212,12 @@ export async function POST({ request, locals }) {
 					source: 'gemini',
 					reply: cleanReply,
 					suggestions,
+					emotion: intent.emotion,
+					action: intent.action,
 					meta: {
 						model: aiResult.model,
-						keySlot: aiResult.keySlot
+						keySlot: aiResult.keySlot,
+						persona
 					}
 				});
 			}
@@ -185,7 +239,9 @@ export async function POST({ request, locals }) {
 			ok: true,
 			source: 'database',
 			reply,
-			suggestions
+			suggestions,
+			emotion: intent.emotion,
+			action: intent.action
 		});
 	} catch (err) {
 		console.error('Asisten ruang gagal memproses:', err);
