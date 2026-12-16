@@ -329,7 +329,7 @@
 					</select>
 				</div>
 
-				<div class="panel-switcher" role="tablist" aria-label="Buka panel informasi">
+				<div class="panel-switcher" data-tour="studio-panel" role="tablist" aria-label="Buka panel informasi">
 					<button
 						type="button"
 						role="tab"
@@ -382,7 +382,7 @@
 
 			<!-- Floating Avatar Location Bar -->
 			{#if activeFloor !== '3d'}
-				<div class="avatar-presence-bar" role="status">
+				<div class="avatar-presence-bar" data-tour="studio-presence" role="status">
 					<span class="presence-dot" aria-hidden="true"></span>
 					{#if avatarInsideRoom}
 						<span>
@@ -415,7 +415,7 @@
 				<span class="code-tag font-mono">{rooms.filter((r) => r.status_ruang === 'kosong').length}/{rooms.length} Kosong</span>
 			</div>
 
-			<div class="floor-list" role="tablist" aria-label="Daftar lantai Gedung A10">
+			<div class="floor-list" data-tour="studio-floors" role="tablist" aria-label="Daftar lantai Gedung A10">
 				{#each FLOOR_NAV as item (item.id)}
 					{@const stats = item.id !== '3d' ? floorStats(item.id) : null}
 					<button
@@ -472,6 +472,7 @@
 				<button
 					type="button"
 					class="btn btn-outline btn-xs"
+					data-tour="studio-avatar"
 					onclick={() => (avatarModalOpen = true)}
 				>
 					Ubah Avatar

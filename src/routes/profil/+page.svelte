@@ -3,6 +3,7 @@
 	import FormField from '#lib/components/FormField.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import { ROLE_LABELS, defaultHomeForRole } from '#lib/roles.js';
+	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 
 	let { data, form } = $props();
 
@@ -44,11 +45,21 @@
 				</p>
 			</div>
 		</div>
-		<a href={homeHref} class="btn btn-outline btn-sm profile-summary__back">Kembali ke Beranda</a>
+		<div class="profile-summary__actions">
+			<button
+				type="button"
+				class="btn btn-outline btn-sm profile-summary__back"
+				data-tour="profil-tour"
+				onclick={() => (campusUi.walkthroughOpen = true)}
+			>
+				Panduan Fitur
+			</button>
+			<a href={homeHref} class="btn btn-outline btn-sm profile-summary__back">Kembali ke Beranda</a>
+		</div>
 	</section>
 
 	<div class="profile-grid">
-		<section class="profile-card" aria-labelledby="edit-name-title">
+		<section class="profile-card" data-tour="profil-name" aria-labelledby="edit-name-title">
 			<h2 id="edit-name-title">Edit Nama Profil</h2>
 			<p class="profile-card__sub">
 				Nama ini ditampilkan di bilah navigasi, peminjaman ruang, check-in kelas, dan AX Feed.
@@ -92,7 +103,7 @@
 			</form>
 		</section>
 
-		<section class="profile-card" aria-labelledby="edit-password-title">
+		<section class="profile-card" data-tour="profil-password" aria-labelledby="edit-password-title">
 			<h2 id="edit-password-title">
 				{data.hasPassword ? 'Ubah Password' : 'Buat Password Akun'}
 			</h2>
@@ -251,6 +262,13 @@
 		color: var(--text-muted);
 	}
 
+	.profile-summary__actions {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+
 	.profile-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -335,6 +353,10 @@
 		.profile-summary,
 		.profile-card {
 			padding: 18px 16px;
+		}
+
+		.profile-summary__actions {
+			width: 100%;
 		}
 
 		.profile-summary__back {

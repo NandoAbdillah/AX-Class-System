@@ -62,7 +62,9 @@ export async function buatSesiLogin(id_pengguna) {
 /** @param {string} id_sesi */
 export async function ambilUserDariSesi(id_sesi) {
 	const [row] = await sql`
-		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi, u.xp, u.avatar_config
+		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi, u.xp, u.avatar_config,
+		       COALESCE(u.sudah_walkthrough, FALSE) AS sudah_walkthrough,
+		       COALESCE(u.walkthrough_pages, '[]'::jsonb) AS walkthrough_pages
 		FROM sesi_login s
 		JOIN pengguna u ON u.id_pengguna = s.id_pengguna
 		WHERE s.id_sesi = ${id_sesi}
@@ -126,4 +128,24 @@ export async function ubahPasswordPengguna(id_pengguna, password_hash, keepSessi
 			  AND id_sesi <> ${keepSessionId}
 		`;
 	}
+}
+
+/**
+ * @param {number} id_pengguna
+ * @param {string} [pageKey]
+ */
+export async function tandaiWalkthroughSelesai(id_pengguna, pageKey = 'home') {
+	const pageJson = JSON.stringify([pageKey]);
+	const [row] = await sql`
+		UPDATE pengguna
+		SET sudah_walkthrough = TRUE,
+		    walkthrough_pages = CASE
+		        WHEN COALESCE(walkthrough_pages, '[]'::jsonb) @> ${pageJson}::jsonb
+		            THEN COALESCE(walkthrough_pages, '[]'::jsonb)
+		        ELSE COALESCE(walkthrough_pages, '[]'::jsonb) || ${pageJson}::jsonb
+		    END
+		WHERE id_pengguna = ${id_pengguna}
+		RETURNING id_pengguna, sudah_walkthrough, walkthrough_pages
+	`;
+	return row ?? null;
 }

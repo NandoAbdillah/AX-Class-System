@@ -46,6 +46,11 @@
 		campusUi.a11yPanelOpen = true;
 	}
 
+	function openWalkthrough() {
+		closeMenu();
+		campusUi.walkthroughOpen = true;
+	}
+
 	/** @param {KeyboardEvent} event */
 	function handleKeydown(event) {
 		if (event.key === 'Escape' && menuOpen) {
@@ -95,6 +100,13 @@
 						class="nav-link"
 						class:active={isActive(link.href)}
 						aria-current={isActive(link.href) ? 'page' : undefined}
+						data-tour={link.href === '/studio'
+							? 'studio'
+							: link.href === '/booking'
+								? 'booking'
+								: link.href === '/dashboard'
+									? 'dashboard'
+									: undefined}
 					>
 						{link.label}
 					</a>
@@ -106,6 +118,7 @@
 					class="nav-link nav-link--btn"
 					class:active={campusUi.a11yPanelOpen}
 					aria-expanded={campusUi.a11yPanelOpen}
+					data-tour="a11y"
 					onclick={openA11y}
 				>
 					Aksesibilitas
@@ -114,6 +127,20 @@
 		</ul>
 
 		<div class="nav-actions">
+			<button
+				type="button"
+				class="theme-btn"
+				onclick={openWalkthrough}
+				aria-label="Buka panduan fitur"
+			>
+				<svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+					<circle cx="10" cy="10" r="7.5" />
+					<path d="M8.1 7.8a2 2 0 0 1 3.9.7c0 1.3-2 1.6-2 2.8" stroke-linecap="round" />
+					<circle cx="10" cy="14" r="0.7" fill="currentColor" stroke="none" />
+				</svg>
+				<span>Panduan</span>
+			</button>
+
 			<button
 				type="button"
 				class="theme-btn"
@@ -140,6 +167,7 @@
 					class="user-chip"
 					class:active={isActive('/profil')}
 					aria-current={isActive('/profil') ? 'page' : undefined}
+					data-tour="profil"
 					title="Edit profil & password"
 				>
 					<span class="user-name">{user.nama_lengkap}</span>
@@ -150,7 +178,7 @@
 					<button type="submit" class="btn btn-outline btn-sm nav-pill-cta">Keluar</button>
 				</form>
 			{:else}
-				<a href="/login" class="nav-auth-ghost">Masuk</a>
+				<a href="/login" class="nav-auth-ghost" data-tour="auth">Masuk</a>
 				<a href="/register" class="nav-auth-cta">Daftar</a>
 			{/if}
 		</div>
@@ -191,6 +219,10 @@
 
 			<button type="button" class="mobile-link mobile-link--btn" onclick={openA11y}>
 				Aksesibilitas
+			</button>
+
+			<button type="button" class="mobile-link mobile-link--btn" onclick={openWalkthrough}>
+				Panduan Fitur
 			</button>
 
 			{#if user}

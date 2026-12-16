@@ -6,6 +6,7 @@
 	import Footer from '#lib/components/Footer.svelte';
 	import AccessibilitySuite from '#lib/components/AccessibilitySuite.svelte';
 	import AxAssistantDrawer from '#lib/components/lyfeeax/AxAssistantDrawer.svelte';
+	import FeatureWalkthrough from '#lib/components/FeatureWalkthrough.svelte';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 
 	let { data, children } = $props();
@@ -37,6 +38,7 @@
 
 <AccessibilitySuite />
 <AxAssistantDrawer />
+<FeatureWalkthrough user={data.user} />
 
 <style>
 	.main-content {

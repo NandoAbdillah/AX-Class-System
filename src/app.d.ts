@@ -9,6 +9,8 @@ declare global {
 				prodi: string;
 				xp?: number;
 				avatar_config?: Record<string, unknown> | null;
+				sudah_walkthrough?: boolean;
+				walkthrough_pages?: string[];
 			} | null;
 		}
 	}

@@ -508,7 +508,7 @@
 
 		<!-- Bottom Sculpted Trapezoidal Chibi Dock & Controls Strip -->
 		<div class="hero-bottom hero-wide-container gsap-hero-item">
-			<div class="avatar-dock-shell" role="region" aria-label="Pemilih karakter Chibi mahasiswa">
+			<div class="avatar-dock-shell" data-tour="home-avatar" role="region" aria-label="Pemilih karakter Chibi mahasiswa">
 				<div class="avatar-dock">
 					<span class="avatar-dock__label">PILIH AVATAR CHIBI KAMU:</span>
 

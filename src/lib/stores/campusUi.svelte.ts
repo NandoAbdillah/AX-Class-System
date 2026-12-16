@@ -93,6 +93,7 @@ function createCampusUiStore() {
 	let a11yPanelOpen = $state(false);
 	let a11yStopMotion = $state(false);
 	let assistantOpen = $state(false);
+	let walkthroughOpen = $state(false);
 	let assistantVoiceGender = $state<Gender>('female');
 	let voiceFollowsAvatar = $state(true);
 	let actionSeq = 0;
@@ -180,6 +181,12 @@ function createCampusUiStore() {
 		},
 		set assistantOpen(value: boolean) {
 			assistantOpen = value;
+		},
+		get walkthroughOpen() {
+			return walkthroughOpen;
+		},
+		set walkthroughOpen(value: boolean) {
+			walkthroughOpen = value;
 		},
 		get assistantVoiceGender() {
 			return assistantVoiceGender;

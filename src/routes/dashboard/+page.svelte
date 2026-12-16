@@ -292,7 +292,7 @@
 		<div class="alert alert-error" role="alert">{form.error}</div>
 	{/if}
 
-	<section class="kpi-grid" aria-label="Ringkasan Operasional">
+	<section class="kpi-grid" data-tour="dash-kpi" aria-label="Ringkasan Operasional">
 		<article class="kpi-card">
 			<span class="kpi-label">Menunggu Persetujuan</span>
 			<strong class="kpi-val">{pendingBookingsCount}</strong>
@@ -330,7 +330,7 @@
 		{/if}
 	</section>
 
-	<nav class="dash-tabs" aria-label="Menu Pengelolaan">
+	<nav class="dash-tabs" data-tour="dash-tabs" aria-label="Menu Pengelolaan">
 		{#each availableTabs as tab (tab.id)}
 			<button
 				type="button"

@@ -116,8 +116,8 @@
 	{/if}
 
 	<div class="booking-grid">
-		<section class="form-card" aria-labelledby="form-heading">
-			<div class="mode-tabs" role="tablist" aria-label="Jenis pengajuan ruang">
+		<section class="form-card" data-tour="booking-form" aria-labelledby="form-heading">
+			<div class="mode-tabs" data-tour="booking-modes" role="tablist" aria-label="Jenis pengajuan ruang">
 				<button
 					type="button"
 					role="tab"
@@ -497,7 +497,7 @@
 				</section>
 			{/if}
 
-			<section class="list-card" aria-labelledby="list-heading">
+			<section class="list-card" data-tour="booking-list" aria-labelledby="list-heading">
 				<div class="list-head">
 					<h2 id="list-heading">Daftar Peminjaman Ruang ({filteredBookings.length})</h2>
 					<div class="filter-box">

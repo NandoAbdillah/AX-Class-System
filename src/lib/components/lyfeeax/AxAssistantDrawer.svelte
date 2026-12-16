@@ -894,6 +894,7 @@
 		class="ax-assist__fab"
 		class:is-open={campusUi.assistantOpen}
 		class:is-active={ttsStatus === 'speaking' || sttState === 'listening'}
+		data-tour="assistant"
 		aria-label={campusUi.assistantOpen ? 'Tutup Asisten' : 'Cari Ruang Cepat'}
 		aria-expanded={campusUi.assistantOpen}
 		onpointerenter={warmGreetingCache}
