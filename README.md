@@ -77,7 +77,8 @@ Pastikan perangkat telah memiliki:
 
 ### Beranda
 
-![Tampilan Beranda](docs/screenshots/beranda.png)
+![Tampilan Beranda]
+<img src= "./assets-README/beranda.png">
 
 <!-- Login: tambahkan docs/screenshots/login.png, lalu hapus tanda komentar ini.
 ### Login
@@ -87,36 +88,60 @@ Pastikan perangkat telah memiliki:
 
 ### Peta Gedung 3D
 
-![Tampilan Peta Gedung 3D](docs/screenshots/peta-3d.png)
+![Tampilan Peta Gedung 3D]
+<img src= "./assets-README/peta-3d.png">
 
 ### Jadwal dan Pemesanan Ruangan
 
-![Tampilan Jadwal dan Pemesanan](docs/screenshots/jadwal-penyewaan.png)
+![Tampilan Jadwal dan Pemesanan]
+<img src= "./assets-README/jadwal-penyewaan.png">
 
 ### Fitur Aksesibilitas
 
-![Tampilan Fitur Aksesibilitas](docs/screenshots/aksesibilitas.png)
+![Tampilan Fitur Aksesibilitas]
+<img src= "./assets-README/aksesibilitas.png">
 
 ### Asisten AI Lyfee
 
-![Tampilan Asisten AI](docs/screenshots/asisten-ai.png)
+![Tampilan Asisten AI]
+<img src= "./assets-README/asisten-ai.png">
 
 ### Kustomisasi Avatar
 
-![Tampilan Kustomisasi Karakter](docs/screenshots/kustomisasi-karakter.png)
+![Tampilan Kustomisasi Karakter]
+<img src= "./assets-README/kustomisasi-karakter.png">
 
 ### AX Feed
 
-![Tampilan AX Feed](docs/screenshots/AXFeed.png)
+![Tampilan AX Feed]
+<img src= "./assets-README/AXFeed.png">
 
 ### Panduan Pengguna Baru
 
-![Tampilan Panduan Pengguna Baru](docs/screenshots/panduan-pengguna-baru.png)
+![Tampilan Panduan Pengguna Baru]
+<img src= "./assets-README/panduan-pengguna-baru.png">
 
 ### Profil Pengguna
 
-![Tampilan Profil Pengguna](docs/screenshots/profil.png)
+![Tampilan Profil Pengguna]
+<img src= "./assets-README/profil.png">
 
 ### Panel Pengelola
 
-![Tampilan Panel Pengelola](docs/screenshots/panel-pengelola.png)
+![Tampilan Panel Pengelola]
+<img src= "./assets-README/panel-pengelola.png">
+
+Akun Demo | EMAIL | Password
+
+
+Superadmin	superadmin@unesa.ac.id	superadmin123	
+
+Staff Tata Usaha (admin)	tu@unesa.ac.id	admin123	
+
+Gedung A10
+Dosen	dosen@unesa.ac.id	dosen123	
+
+PJ Kelas (pj)	pj@mhs.unesa.ac.id	pj1234	
+
+Mahasiswa	mahasiswa@mhs.unesa.ac.id	mhs123	
+
