@@ -35,3 +35,4 @@ a10-class-book-system/
             └── rooms/
                 └── status/
                     └── +server.js    # URL: /api/rooms/status (GET, POST, dll)
+                    
