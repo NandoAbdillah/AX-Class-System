@@ -7,6 +7,7 @@
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
 	import BuildingViewer3D from '#lib/studio/components/campus/BuildingViewer3D.svelte';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 	import HotspotLayer from '#lib/studio/components/campus/HotspotLayer.svelte';
 	import type { HotspotProjection } from '#lib/studio/data/hotspots.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
@@ -341,7 +342,8 @@
 							drawerOpen = true;
 						}}
 					>
-						Detail Ruang
+						<AxIcon name="layers" size={14} />
+						<span>Detail Ruang</span>
 					</button>
 					<button
 						type="button"
@@ -354,7 +356,8 @@
 							drawerOpen = true;
 						}}
 					>
-						AX Feed ({data.feed.length})
+						<AxIcon name="message" size={14} />
+						<span>AX Feed ({data.feed.length})</span>
 					</button>
 					<button
 						type="button"
@@ -367,7 +370,8 @@
 							drawerOpen = true;
 						}}
 					>
-						Quest &amp; XP
+						<AxIcon name="trophy" size={14} />
+						<span>Quest &amp; XP</span>
 					</button>
 					<button
 						type="button"
@@ -375,7 +379,8 @@
 						aria-expanded={drawerOpen}
 						onclick={() => (drawerOpen = !drawerOpen)}
 					>
-						{drawerOpen ? 'Sembunyikan Panel' : 'Tampilkan Panel'}
+						<AxIcon name="panel-toggle" size={14} />
+						<span>{drawerOpen ? 'Sembunyikan Panel' : 'Tampilkan Panel'}</span>
 					</button>
 				</div>
 			</div>
@@ -475,7 +480,8 @@
 					data-tour="studio-avatar"
 					onclick={() => (avatarModalOpen = true)}
 				>
-					Ubah Avatar
+					<AxIcon name="sliders" size={14} />
+					<span>Ubah Avatar</span>
 				</button>
 			</div>
 		</aside>
@@ -568,7 +574,8 @@
 										aria-selected={roomActionTab === 'qr'}
 										onclick={() => (roomActionTab = 'qr')}
 									>
-										QR Check-in
+										<AxIcon name="qr" size={14} />
+										<span>QR Check-in</span>
 									</button>
 									<button
 										type="button"
@@ -577,7 +584,8 @@
 										aria-selected={roomActionTab === 'booking'}
 										onclick={() => (roomActionTab = 'booking')}
 									>
-										Booking
+										<AxIcon name="calendar-check" size={14} />
+										<span>Booking</span>
 									</button>
 									<button
 										type="button"
@@ -586,7 +594,8 @@
 										aria-selected={roomActionTab === 'sewa'}
 										onclick={() => (roomActionTab = 'sewa')}
 									>
-										Sewa
+										<AxIcon name="building-key" size={14} />
+										<span>Sewa</span>
 									</button>
 									<button
 										type="button"
@@ -595,7 +604,8 @@
 										aria-selected={roomActionTab === 'ulasan'}
 										onclick={() => (roomActionTab = 'ulasan')}
 									>
-										Ulasan
+										<AxIcon name="star" size={14} />
+										<span>Ulasan</span>
 									</button>
 								</div>
 
@@ -1426,6 +1436,9 @@
 	}
 
 	.hud-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		min-height: 36px;
 		padding: 6px 11px;
 		border: 0;
@@ -1599,6 +1612,10 @@
 	}
 
 	.sub-tabs button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 5px;
 		min-height: 36px;
 		padding: 5px 4px;
 		border: 0;

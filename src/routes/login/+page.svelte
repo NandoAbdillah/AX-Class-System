@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -16,7 +17,10 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="login-title">
-		<h1 id="login-title">Masuk ke LyfeeAX</h1>
+		<h1 id="login-title" class="auth-title-row">
+			<AxIcon name="login" size={20} />
+			<span>Masuk ke LyfeeAX</span>
+		</h1>
 		<p class="auth-subtitle">
 			Masuk menggunakan email kampus UNESA.
 		</p>
@@ -96,11 +100,15 @@
 					<input type="checkbox" bind:checked={showPassword} />
 					<span>Tampilkan password</span>
 				</label>
-				<a href="/lupa-password" class="forgot-link">Lupa password?</a>
+				<a href="/lupa-password" class="forgot-link">
+					<AxIcon name="lock-key" size={14} />
+					<span>Lupa password?</span>
+				</a>
 			</div>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-				{loading ? 'Memproses...' : 'Masuk'}
+				<AxIcon name="login" size={16} />
+				<span>{loading ? 'Memproses...' : 'Masuk'}</span>
 			</button>
 		</form>
 
@@ -141,6 +149,13 @@
 		min-height: 44px;
 		display: inline-flex;
 		align-items: center;
+		gap: 6px;
+	}
+
+	.auth-title-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 	}
 
 	.forgot-link:hover {

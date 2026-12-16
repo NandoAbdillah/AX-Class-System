@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import AxIcon, { type AxIconName } from '#lib/components/AxIcon.svelte';
 	import {
 		ALL_ROLES,
 		ROLE_LABELS,
@@ -42,27 +43,27 @@
 	const facilityAdmin = $derived(isFacilityAdminRole(data.user.peran));
 	const panelTitle = $derived(dashboardLabelForRole(data.user.peran));
 
-	const availableTabs = $derived.by(() => {
+	const availableTabs = $derived.by<Array<{ id: string; label: string; icon: AxIconName }>>(() => {
 		if (superadmin) {
 			return [
-				{ id: 'pengguna', label: 'Semua Pengguna & Role' },
-				{ id: 'ruang', label: 'Manajemen Ruang' },
-				{ id: 'krs', label: 'Jadwal Universal (KRS)' },
-				{ id: 'jadwal', label: 'Persetujuan Jadwal' },
-				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas' },
-				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas' }
+				{ id: 'pengguna', label: 'Semua Pengguna & Role', icon: 'users' },
+				{ id: 'ruang', label: 'Manajemen Ruang', icon: 'layers' },
+				{ id: 'krs', label: 'Jadwal Universal (KRS)', icon: 'graduation' },
+				{ id: 'jadwal', label: 'Persetujuan Jadwal', icon: 'clipboard-check' },
+				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas', icon: 'receipt' },
+				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas', icon: 'spark-check' }
 			];
 		}
 		if (data.user.peran === 'admin') {
 			return [
-				{ id: 'jadwal', label: 'Persetujuan Jadwal' },
-				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas' },
-				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas' }
+				{ id: 'jadwal', label: 'Persetujuan Jadwal', icon: 'clipboard-check' },
+				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas', icon: 'receipt' },
+				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas', icon: 'spark-check' }
 			];
 		}
 		return [
-			{ id: 'jadwal', label: 'Jadwal & Persetujuan' },
-			{ id: 'mahasiswa_pj', label: 'Kelola PJ Kelas' }
+			{ id: 'jadwal', label: 'Jadwal & Persetujuan', icon: 'clipboard-check' },
+			{ id: 'mahasiswa_pj', label: 'Kelola PJ Kelas', icon: 'spark-check' }
 		];
 	});
 
@@ -294,26 +295,38 @@
 
 	<section class="kpi-grid" data-tour="dash-kpi" aria-label="Ringkasan Operasional">
 		<article class="kpi-card">
-			<span class="kpi-label">Menunggu Persetujuan</span>
+			<span class="kpi-label">
+				<AxIcon name="clock" size={14} />
+				<span>Menunggu Persetujuan</span>
+			</span>
 			<strong class="kpi-val">{pendingBookingsCount}</strong>
 			<span class="kpi-meta">{approvedBookingsCount} jadwal aktif disetujui</span>
 		</article>
 
 		<article class="kpi-card">
-			<span class="kpi-label">PJ Kelas Aktif</span>
+			<span class="kpi-label">
+				<AxIcon name="users" size={14} />
+				<span>PJ Kelas Aktif</span>
+			</span>
 			<strong class="kpi-val">{pjCount}</strong>
 			<span class="kpi-meta">dari {data.studentAccounts.length} akun mahasiswa</span>
 		</article>
 
 		{#if facilityAdmin}
 			<article class="kpi-card">
-				<span class="kpi-label">Tagihan Sewa</span>
+				<span class="kpi-label">
+					<AxIcon name="receipt" size={14} />
+					<span>Tagihan Sewa</span>
+				</span>
 				<strong class="kpi-val">{pendingInvoicesCount} pending</strong>
 				<span class="kpi-meta">Lunas: {formatRupiah(paidRevenue)}</span>
 			</article>
 
 			<article class="kpi-card">
-				<span class="kpi-label">Tiket Fasilitas Terbuka</span>
+				<span class="kpi-label">
+					<AxIcon name="wrench" size={14} />
+					<span>Tiket Fasilitas Terbuka</span>
+				</span>
 				<strong class="kpi-val">{openTicketsCount}</strong>
 				<span class="kpi-meta">dari {data.tickets.length} laporan masuk</span>
 			</article>
@@ -321,7 +334,10 @@
 
 		{#if superadmin}
 			<article class="kpi-card kpi-card--accent">
-				<span class="kpi-label">Total Akun &amp; Ruang</span>
+				<span class="kpi-label">
+					<AxIcon name="layers" size={14} />
+					<span>Total Akun &amp; Ruang</span>
+				</span>
 				<strong class="kpi-val">{data.allUsers.length} Akun</strong>
 				<span class="kpi-meta">
 					{data.allRooms.filter((r) => r.aktif).length} dari {data.allRooms.length} ruang aktif
@@ -338,7 +354,8 @@
 				class:tab-btn--active={activeTab === tab.id}
 				onclick={() => (userSelectedTab = tab.id)}
 			>
-				{tab.label}
+				<AxIcon name={tab.icon} size={16} />
+				<span>{tab.label}</span>
 			</button>
 		{/each}
 	</nav>
@@ -1193,6 +1210,9 @@
 	}
 
 	.kpi-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 0.82rem;
 		color: var(--text-muted);
 		font-weight: 600;
@@ -1216,6 +1236,9 @@
 	}
 
 	.tab-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
 		min-height: 44px;
 		padding: 0.55rem 1rem;
 		border-radius: var(--radius-sm);

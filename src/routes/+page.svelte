@@ -5,6 +5,7 @@
 	import Campus3DExplorer from '#lib/components/lyfeeax/Campus3DExplorer.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 	import { AVATAR_PRESETS, campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
 
@@ -447,10 +448,8 @@
 
 				<div class="hero-cta-row gsap-hero-item">
 					<a href="/studio" class="cta-amber">
+						<AxIcon name="cube-map" size={16} />
 						<span>MASUK &amp; JELAJAHI</span>
-						<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-							<path d="M3 8h10M9 4l4 4-4 4" stroke-linecap="round" stroke-linejoin="round" />
-						</svg>
 					</a>
 					<button
 						type="button"
@@ -459,11 +458,7 @@
 						aria-pressed={previewA11y}
 						onclick={handleHeroAccessibility}
 					>
-						<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-							<circle cx="11" cy="4.5" r="2" />
-							<path d="M9 9.5h5l1.5 5H20" stroke-linecap="round" stroke-linejoin="round" />
-							<path d="M13 14.5a4.5 4.5 0 1 1-4.5-4.5" stroke-linecap="round" />
-						</svg>
+						<AxIcon name="wheelchair" size={16} />
 						<span>AKSESIBILITAS</span>
 					</button>
 				</div>
@@ -536,9 +531,7 @@
 						class="dock-customize-btn"
 						onclick={() => (avatarModalOpen = true)}
 					>
-						<svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-							<path d="M13.5 3.5l3 3-9.5 9.5H4v-3l9.5-9.5Z" stroke-linejoin="round" />
-						</svg>
+						<AxIcon name="sliders" size={15} />
 						<span>Kustomisasi</span>
 					</button>
 				</div>

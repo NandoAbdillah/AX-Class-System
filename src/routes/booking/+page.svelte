@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { ROLE_LABELS, canBookClass, isFacilityAdminRole, isManagerRole } from '#lib/roles.js';
 	import FormField from '#lib/components/FormField.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -126,7 +127,8 @@
 					aria-selected={formMode === 'akademik'}
 					onclick={() => (userSelectedMode = 'akademik')}
 				>
-					Booking Kelas (Gratis)
+					<AxIcon name="calendar-check" size={16} />
+					<span>Booking Kelas (Gratis)</span>
 				</button>
 				<button
 					type="button"
@@ -136,7 +138,8 @@
 					aria-selected={formMode === 'sewa'}
 					onclick={() => (userSelectedMode = 'sewa')}
 				>
-					Sewa Auditorium / Event
+					<AxIcon name="building-key" size={16} />
+					<span>Sewa Auditorium / Event</span>
 				</button>
 			</div>
 
@@ -358,7 +361,10 @@
 			{#if (data.invoices ?? []).length > 0}
 				<section class="list-card" aria-labelledby="invoice-heading">
 					<div class="list-head">
-						<h2 id="invoice-heading">Invoice Sewa Ruang ({data.invoices.length})</h2>
+						<h2 id="invoice-heading" class="section-heading">
+							<AxIcon name="receipt" size={17} />
+							<span>Invoice Sewa Ruang ({data.invoices.length})</span>
+						</h2>
 					</div>
 
 					<ul class="invoice-list">
@@ -400,7 +406,10 @@
 			{#if isFacilityAdmin && (data.tickets ?? []).length > 0}
 				<section class="list-card" aria-labelledby="ticket-heading">
 					<div class="list-head">
-						<h2 id="ticket-heading">Tiket Perbaikan Fasilitas ({data.tickets.length})</h2>
+						<h2 id="ticket-heading" class="section-heading">
+							<AxIcon name="wrench" size={17} />
+							<span>Tiket Perbaikan Fasilitas ({data.tickets.length})</span>
+						</h2>
 					</div>
 
 					<ul class="invoice-list">
@@ -499,7 +508,10 @@
 
 			<section class="list-card" data-tour="booking-list" aria-labelledby="list-heading">
 				<div class="list-head">
-					<h2 id="list-heading">Daftar Peminjaman Ruang ({filteredBookings.length})</h2>
+					<h2 id="list-heading" class="section-heading">
+						<AxIcon name="calendar-check" size={17} />
+						<span>Daftar Peminjaman Ruang ({filteredBookings.length})</span>
+					</h2>
 					<div class="filter-box">
 						<label for="filter-ruang">Saring kode ruang</label>
 						<select id="filter-ruang" bind:value={filterRuang}>
@@ -653,6 +665,10 @@
 	}
 
 	.mode-tab {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
 		min-height: 38px;
 		padding: 8px 10px;
 		border: 0;
@@ -674,6 +690,12 @@
 	.list-card h2 {
 		font-size: 1.08rem;
 		color: var(--text-primary);
+	}
+
+	.section-heading {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 	}
 
 	.auth-prompt {

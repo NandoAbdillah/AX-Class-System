@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import { createIndonesianTts, type TtsStatus } from '#lib/voice/indonesianTts.ts';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	interface A11ySettings {
 		scale: 100 | 115 | 130 | 145;
@@ -448,7 +449,10 @@
 
 		<div class="a11y-body">
 			<section class="a11y-group" aria-label="Profil aksesibilitas cepat">
-				<h3 class="a11y-group__title">Profil Kebutuhan</h3>
+				<h3 class="a11y-group__title">
+					<AxIcon name="accessibility" size={14} />
+					<span>Profil Kebutuhan</span>
+				</h3>
 				<div class="a11y-grid-2">
 					<button
 						type="button"
@@ -456,7 +460,10 @@
 						aria-pressed={settings.readOnFocus}
 						onclick={() => applyProfile('blind')}
 					>
-						<strong>Tunanetra / Suara</strong>
+						<strong>
+							<AxIcon name="volume-wave" size={15} />
+							<span>Tunanetra / Suara</span>
+						</strong>
 						<span>Baca otomatis saat fokus &amp; sorot judul</span>
 					</button>
 					<button
@@ -465,7 +472,10 @@
 						aria-pressed={settings.highContrast && settings.scale >= 130}
 						onclick={() => applyProfile('low-vision')}
 					>
-						<strong>Low Vision</strong>
+						<strong>
+							<AxIcon name="eye-contrast" size={15} />
+							<span>Low Vision</span>
+						</strong>
 						<span>Teks 130%, kontras tinggi, kursor besar</span>
 					</button>
 					<button
@@ -474,7 +484,10 @@
 						aria-pressed={settings.largeTargets}
 						onclick={() => applyProfile('motor')}
 					>
-						<strong>Motorik / Keyboard</strong>
+						<strong>
+							<AxIcon name="hand-target" size={15} />
+							<span>Motorik / Keyboard</span>
+						</strong>
 						<span>Tombol besar 48px, fokus tebal</span>
 					</button>
 					<button
@@ -483,7 +496,10 @@
 						aria-pressed={settings.dyslexiaFont}
 						onclick={() => applyProfile('dyslexia')}
 					>
-						<strong>Ramah Disleksia</strong>
+						<strong>
+							<AxIcon name="text-lines" size={15} />
+							<span>Ramah Disleksia</span>
+						</strong>
 						<span>Font jelas, spasi lebar, garis baca</span>
 					</button>
 					<button
@@ -492,7 +508,10 @@
 						aria-pressed={settings.stopMotion}
 						onclick={() => applyProfile('motion')}
 					>
-						<strong>Sensitif Gerak</strong>
+						<strong>
+							<AxIcon name="pause-motion" size={15} />
+							<span>Sensitif Gerak</span>
+						</strong>
 						<span>Hentikan animasi &amp; redupkan warna</span>
 					</button>
 					<button
@@ -501,23 +520,32 @@
 						aria-pressed={settings.readingMask}
 						onclick={() => applyProfile('focus')}
 					>
-						<strong>Fokus Baca</strong>
+						<strong>
+							<AxIcon name="focus-frame" size={15} />
+							<span>Fokus Baca</span>
+						</strong>
 						<span>Masker baca &amp; sorotan judul</span>
 					</button>
 				</div>
 			</section>
 
 			<section class="a11y-group" aria-label="Pembaca layar dan motorik">
-				<h3 class="a11y-group__title">Suara &amp; Navigasi Difabel</h3>
+				<h3 class="a11y-group__title">
+					<AxIcon name="volume-wave" size={14} />
+					<span>Suara &amp; Navigasi Difabel</span>
+				</h3>
 				<div class="a11y-voice-row">
 					<button
 						type="button"
 						class="btn btn-secondary btn-sm a11y-read-btn"
 						onclick={readMainPageAloud}
 					>
-						{readerStatus === 'speaking' || readerStatus === 'synthesizing' || readerStatus === 'loading-model'
-							? 'Hentikan Pembaca Halaman (Alt+R)'
-							: 'Bacakan Seluruh Halaman (Alt+R)'}
+						<AxIcon name="volume-wave" size={15} />
+						<span>
+							{readerStatus === 'speaking' || readerStatus === 'synthesizing' || readerStatus === 'loading-model'
+								? 'Hentikan Pembaca Halaman (Alt+R)'
+								: 'Bacakan Seluruh Halaman (Alt+R)'}
+						</span>
 					</button>
 					{#if readerError}
 						<p class="a11y-err" role="alert">{readerError}</p>
@@ -583,7 +611,10 @@
 			</section>
 
 			<section class="a11y-group" aria-label="Tipografi dan teks">
-				<h3 class="a11y-group__title">Teks &amp; Keterbacaan</h3>
+				<h3 class="a11y-group__title">
+					<AxIcon name="text-lines" size={14} />
+					<span>Teks &amp; Keterbacaan</span>
+				</h3>
 				<div class="a11y-stepper">
 					<span class="a11y-stepper__label">Ukuran Teks ({settings.scale}%)</span>
 					<div class="a11y-stepper__btns">
@@ -664,7 +695,10 @@
 			</section>
 
 			<section class="a11y-group" aria-label="Pengaturan warna dan alat bantu visual">
-				<h3 class="a11y-group__title">Warna &amp; Buta Warna</h3>
+				<h3 class="a11y-group__title">
+					<AxIcon name="palette" size={14} />
+					<span>Warna &amp; Buta Warna</span>
+				</h3>
 				<div class="a11y-segmented" role="group" aria-label="Filter buta warna">
 					<span class="a11y-seg-label">Filter Warna:</span>
 					{#each [
@@ -762,14 +796,16 @@
 				disabled={activeCount === 0}
 				onclick={resetAll}
 			>
-				Atur Ulang Semua
+				<AxIcon name="reset" size={15} />
+				<span>Atur Ulang Semua</span>
 			</button>
 			<button
 				type="button"
 				class="btn btn-primary btn-sm"
 				onclick={highlightWheelchairRoute}
 			>
-				Sorot Jalur Kursi Roda A10
+				<AxIcon name="wheelchair" size={15} />
+				<span>Sorot Jalur Kursi Roda A10</span>
 			</button>
 		</footer>
 	</div>
@@ -889,6 +925,9 @@
 	}
 
 	.a11y-group__title {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 0.84rem;
 		color: var(--text-secondary);
 		text-transform: uppercase;
@@ -917,6 +956,9 @@
 	}
 
 	.a11y-tile strong {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		font-size: 0.84rem;
 	}
 

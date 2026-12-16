@@ -2,6 +2,7 @@
 	import { tick } from 'svelte';
 	import { page } from '$app/state';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 	import {
 		getWalkthroughPageKey,
 		getWalkthroughSteps,
@@ -295,7 +296,10 @@
 			{/if}
 
 			<div class="wt-head">
-				<h2 id="walkthrough-title">{currentStep.title}</h2>
+				<span class="wt-title-wrap">
+					<AxIcon name="compass" size={17} class="wt-title-icon" />
+					<h2 id="walkthrough-title">{currentStep.title}</h2>
+				</span>
 				<span class="wt-count font-mono">{stepIndex + 1}/{totalSteps}</span>
 			</div>
 
@@ -388,6 +392,14 @@
 		font-size: 1rem;
 		line-height: 1.3;
 		color: var(--text-primary);
+	}
+
+	.wt-title-wrap {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		color: var(--accent-terracotta);
 	}
 
 	.wt-count {

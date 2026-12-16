@@ -2,6 +2,7 @@
 	import { onDestroy } from 'svelte';
 	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -63,8 +64,9 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="forgot-title">
-		<h1 id="forgot-title">
-			{step === 'request' ? 'Lupa Password' : 'Verifikasi Kode OTP'}
+		<h1 id="forgot-title" class="auth-title-row">
+			<AxIcon name={step === 'request' ? 'mail' : 'key-shield'} size={20} />
+			<span>{step === 'request' ? 'Lupa Password' : 'Verifikasi Kode OTP'}</span>
 		</h1>
 		<p class="auth-subtitle">
 			{#if step === 'request'}
@@ -115,7 +117,8 @@
 				/>
 
 				<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-					{loading ? 'Mengirim OTP...' : 'Kirim Kode OTP'}
+					<AxIcon name="mail" size={16} />
+					<span>{loading ? 'Mengirim OTP...' : 'Kirim Kode OTP'}</span>
 				</button>
 			</form>
 		{:else}
@@ -149,7 +152,8 @@
 				</div>
 
 				<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-					{loading ? 'Memeriksa OTP...' : 'Verifikasi OTP'}
+					<AxIcon name="key-shield" size={16} />
+					<span>{loading ? 'Memeriksa OTP...' : 'Verifikasi OTP'}</span>
 				</button>
 			</form>
 
@@ -255,6 +259,12 @@
 
 	.submit-btn {
 		width: 100%;
+	}
+
+	.auth-title-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 	}
 
 	.otp-secondary-actions {

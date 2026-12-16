@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -18,7 +19,10 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="register-title">
-		<h1 id="register-title">Daftar Akun Warga A10</h1>
+		<h1 id="register-title" class="auth-title-row">
+			<AxIcon name="user-plus" size={20} />
+			<span>Daftar Akun Warga A10</span>
+		</h1>
 		<p class="auth-subtitle">
 			Buat akun menggunakan email kampus UNESA.
 		</p>
@@ -135,7 +139,8 @@
 			/>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-				{loading ? 'Menyimpan akun...' : 'Buat Akun LyfeeAX'}
+				<AxIcon name="user-plus" size={16} />
+				<span>{loading ? 'Menyimpan akun...' : 'Buat Akun LyfeeAX'}</span>
 			</button>
 		</form>
 
@@ -180,6 +185,12 @@
 
 	.submit-btn {
 		width: 100%;
+	}
+
+	.auth-title-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 	}
 
 	.btn-google {

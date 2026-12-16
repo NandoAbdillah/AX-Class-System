@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { sql } from './db.js';
+import { getEnv } from './env.js';
 
 export const COOKIE_GOOGLE_OAUTH = 'ax_google_oauth';
 export const COOKIE_GOOGLE_PENDING = 'ax_google_pending';
@@ -8,22 +9,9 @@ const GOOGLE_AUTH_ENDPOINT = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const GOOGLE_USERINFO_ENDPOINT = 'https://openidconnect.googleapis.com/v1/userinfo';
 
-let envLoaded = false;
-
 /** @param {string} key */
 function readEnv(key) {
-	const proc = /** @type {{ env?: Record<string, string | undefined>, loadEnvFile?: () => void } | undefined} */ (
-		/** @type {any} */ (globalThis).process
-	);
-	if (!envLoaded && !proc?.env?.GOOGLE_CLIENT_ID) {
-		envLoaded = true;
-		try {
-			proc?.loadEnvFile?.();
-		} catch {
-			// Abaikan jika .env tidak tersedia di hosting produksi.
-		}
-	}
-	return proc?.env?.[key]?.trim() ?? '';
+	return getEnv(key);
 }
 
 /** @returns {boolean} */

@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { getEnv } from './env.js';
 
 /** @param {string} str */
 function escapeHtml(str) {
@@ -31,14 +32,14 @@ export async function kirimEmailOtp({ to, nama = '', kode }) {
 		</div>
 	`;
 
-	const smtpUser = process.env.SMTP_USER?.trim();
-	const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, '').trim();
+	const smtpUser = getEnv('SMTP_USER');
+	const smtpPass = getEnv('SMTP_PASS').replace(/\s+/g, '').trim();
 
 	if (smtpUser && smtpPass) {
-		const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
-		const port = Number(process.env.SMTP_PORT || 465);
+		const host = getEnv('SMTP_HOST', 'smtp.gmail.com');
+		const port = Number(getEnv('SMTP_PORT', '465'));
 		const secure = port === 465;
-		const from = process.env.MAIL_FROM?.trim() || `LyfeeAX UNESA <${smtpUser}>`;
+		const from = getEnv('MAIL_FROM') || `LyfeeAX UNESA <${smtpUser}>`;
 
 		const transporter = nodemailer.createTransport({
 			host,
@@ -54,8 +55,8 @@ export async function kirimEmailOtp({ to, nama = '', kode }) {
 		return { sent: true, mode: 'smtp' };
 	}
 
-	const apiKey = process.env.RESEND_API_KEY?.trim();
-	const resendFrom = process.env.MAIL_FROM?.trim() || 'LyfeeAX UNESA <onboarding@resend.dev>';
+	const apiKey = getEnv('RESEND_API_KEY');
+	const resendFrom = getEnv('MAIL_FROM', 'LyfeeAX UNESA <onboarding@resend.dev>');
 
 	if (apiKey) {
 		const response = await fetch('https://api.resend.com/emails', {

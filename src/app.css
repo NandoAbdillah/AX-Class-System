@@ -81,6 +81,9 @@
 	--radius-sm: 8px;
 	--radius-md: 10px;
 	--radius-lg: 16px;
+
+	--ax-icon-tone: var(--brand-cobalt);
+	--ax-icon-tone-opacity: 0.16;
 }
 
 [data-theme='dark'] {
@@ -125,6 +128,9 @@
 	--iso-grid-stroke: #263757;
 
 	--shadow-drawer: 0 22px 52px rgba(2, 6, 15, 0.58);
+
+	--ax-icon-tone: var(--accent-terracotta);
+	--ax-icon-tone-opacity: 0.28;
 }
 
 @layer base {
@@ -228,6 +234,8 @@ html[data-a11y-contrast='high'] {
 	--brand-cobalt: #38bdf8;
 	--brand-cobalt-soft: #082f49;
 	--text-on-brand: #000000;
+	--ax-icon-tone: #ffd60a;
+	--ax-icon-tone-opacity: 0.34;
 }
 
 html[data-a11y-monochrome='true'] :is(header.site-header, main.main-content, footer) {
@@ -292,6 +300,11 @@ html[data-a11y-strong-focus='true'] :focus-visible {
 	outline: 3.5px solid #ffd60a !important;
 	outline-offset: 3px !important;
 	box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.85) !important;
+}
+
+:is(.btn-primary, .btn-secondary, .btn-danger, .tab-btn--active, .cta-amber, .cta-cobalt, .hud-pill.is-active, .a11y-pill[aria-pressed='true'], .a11y-toggle-btn[aria-pressed='true']) .ax-icon {
+	--ax-icon-tone: currentColor;
+	--ax-icon-tone-opacity: 0.24;
 }
 
 html[data-a11y-stop-motion='true'] *,

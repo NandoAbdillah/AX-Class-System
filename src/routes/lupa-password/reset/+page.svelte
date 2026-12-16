@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import FormField from '#lib/components/FormField.svelte';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -16,7 +17,10 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="new-pass-title">
-		<h1 id="new-pass-title">Buat Password Baru</h1>
+		<h1 id="new-pass-title" class="auth-title-row">
+			<AxIcon name="lock-key" size={20} />
+			<span>Buat Password Baru</span>
+		</h1>
 		<p class="auth-subtitle">
 			OTP terverifikasi untuk <strong>{data.email}</strong>. Silakan tentukan password baru Anda.
 		</p>
@@ -63,7 +67,8 @@
 			</label>
 
 			<button type="submit" class="btn btn-primary submit-btn" disabled={loading}>
-				{loading ? 'Menyimpan...' : 'Simpan Password Baru'}
+				<AxIcon name="lock-key" size={16} />
+				<span>{loading ? 'Menyimpan...' : 'Simpan Password Baru'}</span>
 			</button>
 		</form>
 
@@ -96,5 +101,11 @@
 
 	.submit-btn {
 		width: 100%;
+	}
+
+	.auth-title-row {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 	}
 </style>

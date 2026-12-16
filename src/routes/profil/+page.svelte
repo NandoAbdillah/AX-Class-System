@@ -4,6 +4,7 @@
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import { ROLE_LABELS, defaultHomeForRole } from '#lib/roles.js';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
+	import AxIcon from '#lib/components/AxIcon.svelte';
 
 	let { data, form } = $props();
 
@@ -63,15 +64,22 @@
 				data-tour="profil-tour"
 				onclick={() => (campusUi.walkthroughOpen = true)}
 			>
-				Panduan Fitur
+				<AxIcon name="compass" size={15} />
+				<span>Panduan Fitur</span>
 			</button>
-			<a href={homeHref} class="btn btn-outline btn-sm profile-summary__back">Kembali ke Beranda</a>
+			<a href={homeHref} class="btn btn-outline btn-sm profile-summary__back">
+				<AxIcon name="arrow-left" size={15} />
+				<span>Kembali ke Beranda</span>
+			</a>
 		</div>
 	</section>
 
 	<div class="profile-grid">
 		<section class="profile-card" data-tour="profil-name" aria-labelledby="edit-name-title">
-			<h2 id="edit-name-title">Edit Nama Profil</h2>
+			<h2 id="edit-name-title" class="card-heading">
+				<AxIcon name="user-edit" size={18} class="card-heading__icon" />
+				<span>Edit Nama Profil</span>
+			</h2>
 			<p class="profile-card__sub">
 				Nama ini ditampilkan di bilah navigasi, peminjaman ruang, check-in kelas, dan AX Feed.
 			</p>
@@ -115,8 +123,9 @@
 		</section>
 
 		<section class="profile-card" data-tour="profil-password" aria-labelledby="edit-password-title">
-			<h2 id="edit-password-title">
-				{data.hasPassword ? 'Ubah Password' : 'Buat Password Akun'}
+			<h2 id="edit-password-title" class="card-heading">
+				<AxIcon name="lock-key" size={18} class="card-heading__icon" />
+				<span>{data.hasPassword ? 'Ubah Password' : 'Buat Password Akun'}</span>
 			</h2>
 			<p class="profile-card__sub">
 				{#if data.hasPassword}
@@ -191,7 +200,8 @@
 							href={`/lupa-password?email=${encodeURIComponent(data.profile.email)}`}
 							class="forgot-link"
 						>
-							Lupa password?
+							<AxIcon name="lock-key" size={14} />
+							<span>Lupa password?</span>
 						</a>
 					{/if}
 				</div>
@@ -210,7 +220,10 @@
 	<section id="hapus-akun" class="profile-card profile-card--danger" aria-labelledby="delete-account-title">
 		<div class="danger-head">
 			<div>
-				<h2 id="delete-account-title">Hapus Akun</h2>
+				<h2 id="delete-account-title" class="card-heading">
+					<AxIcon name="trash" size={18} />
+					<span>Hapus Akun</span>
+				</h2>
 				<p class="profile-card__sub">
 					Menghapus akun akan menghapus profil, sesi login, dan seluruh riwayat peminjaman Anda secara permanen.
 				</p>
@@ -397,6 +410,16 @@
 		font-size: 1.2rem;
 	}
 
+	.card-heading {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	:global(.card-heading__icon) {
+		color: var(--accent-terracotta);
+	}
+
 	.profile-card__sub {
 		font-size: 0.88rem;
 		color: var(--text-muted);
@@ -454,6 +477,7 @@
 		min-height: 44px;
 		display: inline-flex;
 		align-items: center;
+		gap: 6px;
 	}
 
 	.forgot-link:hover {
