@@ -20,7 +20,7 @@
 		margin-top: auto;
 		border-top: 1px solid var(--border-subtle);
 		background-color: var(--bg-surface);
-		padding: 24px 0 84px;
+		padding: 24px 0 96px;
 	}
 
 	.footer-inner {

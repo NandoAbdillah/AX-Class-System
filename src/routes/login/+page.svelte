@@ -42,6 +42,7 @@
 				id="login-email"
 				label="Email Kampus"
 				type="email"
+				autocomplete="email"
 				bind:value={email}
 				placeholder="nama@mhs.unesa.ac.id"
 				required
@@ -51,6 +52,7 @@
 				id="login-password"
 				label="Password"
 				type={showPassword ? 'text' : 'password'}
+				autocomplete="current-password"
 				bind:value={password}
 				placeholder="Masukkan password akun"
 				required

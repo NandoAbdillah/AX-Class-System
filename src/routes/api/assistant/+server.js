@@ -92,7 +92,7 @@ function buildSystemInstruction(rooms, todayBookings, persona = 'female') {
 	return [
 		personaLine,
 		'Jawab dalam Bahasa Indonesia lisan yang natural seperti suara orang sungguhan saat mengobrol, bukan teks kaku.',
-		'Gunakan 1 sampai 3 kalimat pendek berbentuk paragraf biasa tanpa bullet, daftar bernomor, atau emoji.',
+		'Jawab singkat dan padat dalam 1 sampai 2 kalimat pendek (maksimal 28 kata) tanpa bullet, daftar bernomor, atau emoji.',
 		'Ajak pengguna berinteraksi secara alami bila relevan (misalnya menawarkan memandu ke lantai terkait atau membuka ruangan di denah 3D).',
 		'Jangan gunakan simbol markdown seperti *, #, `, atau tanda pisah em-dash.',
 		'Gunakan hanya data realtime Gedung A10 berikut dan riwayat percakapan untuk menjawab:',

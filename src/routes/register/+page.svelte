@@ -52,6 +52,7 @@
 			<FormField
 				id="reg-nama"
 				label="Nama Lengkap"
+				autocomplete="name"
 				bind:value={nama}
 				placeholder="Masukkan nama lengkap sesuai SIAKAD"
 				required
@@ -61,6 +62,7 @@
 				id="reg-email"
 				label="Email Kampus"
 				type="email"
+				autocomplete="email"
 				bind:value={email}
 				placeholder="nama@mhs.unesa.ac.id"
 				required
@@ -71,14 +73,15 @@
 				<select id="peran" name="peran">
 					<option value="mahasiswa">Mahasiswa / Penyewa Ruang</option>
 					<option value="pj">Penanggung Jawab (PJ) Kelas</option>
-					<option value="dosen">Pengelola · Dosen Pengampu</option>
-					<option value="admin">Pengelola · Admin Tata Usaha</option>
+					<option value="dosen">Pengelola (Dosen Pengampu)</option>
+					<option value="admin">Pengelola (Admin Tata Usaha)</option>
 				</select>
 			</div>
 
 			<FormField
 				id="reg-prodi"
 				label="Program Studi / Unit"
+				autocomplete="organization"
 				bind:value={prodi}
 				placeholder="Teknik Informatika"
 				required
@@ -88,6 +91,7 @@
 				id="reg-password"
 				label="Password"
 				type="password"
+				autocomplete="new-password"
 				bind:value={password}
 				placeholder="Minimal 6 karakter"
 				required
@@ -97,6 +101,7 @@
 				id="reg-ulangi-password"
 				label="Ulangi Password"
 				type="password"
+				autocomplete="new-password"
 				bind:value={ulangiPassword}
 				placeholder="Ketik ulang password"
 				required

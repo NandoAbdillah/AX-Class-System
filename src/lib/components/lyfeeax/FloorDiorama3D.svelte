@@ -246,23 +246,23 @@
 	function paletteForTheme(theme: 'light' | 'dark') {
 		if (theme === 'dark') {
 			return {
-				slab: 0x1b263b,
-				slabEdge: 0x0f172a,
-				corridor: 0x24324c,
-				courtyard: 0x121d2e,
-				courtyardGrass: 0x1a382c,
-				wallOuter: 0x334768,
-				wallCut: 0x293954,
-				wallTrim: 0x475e85,
-				wood: 0x8b6240,
-				deskTop: 0xdbeafe,
+				slab: 0x263246,
+				slabEdge: 0x151d2e,
+				corridor: 0x334157,
+				courtyard: 0x1d2738,
+				courtyardGrass: 0x2d6245,
+				wallOuter: 0x9e472c,
+				wallCut: 0xdfd3c0,
+				wallTrim: 0xe6c79c,
+				wood: 0xb67d4c,
+				deskTop: 0xf1f5f9,
 				fabric: 0x3b82f6,
-				screenGlow: 0x38bdf8,
-				openFloor: 0x164e3f,
-				busyFloor: 0x5b3714,
-				selectedFloor: 0x1e40af,
-				a11yGlow: 0x0284c7,
-				stair: 0x475569
+				screenGlow: 0x60a5fa,
+				openFloor: 0x3e4d62,
+				busyFloor: 0x734622,
+				selectedFloor: 0x2563eb,
+				a11yGlow: 0x0ea5e9,
+				stair: 0x64748b
 			};
 		}
 		return {
@@ -363,7 +363,8 @@
 		renderer.setSize(viewW, viewH, false);
 
 		scene = new three.Scene();
-		camera = new three.PerspectiveCamera(heroMode ? 36 : compact ? 36 : 38, viewW / viewH, 0.2, 200);
+		camera = new three.PerspectiveCamera(heroMode ? 35 : compact ? 36 : 38, viewW / viewH, 0.2, 200);
+		updateHeroCameraOffset();
 
 		hemiLight = new three.HemisphereLight(0xf0f6ff, 0x334155, 1.15);
 		sunLight = new three.DirectionalLight(0xfffaf0, 1.45);
@@ -449,7 +450,7 @@
 			viewW = width;
 			viewH = height;
 			camera.aspect = width / height;
-			camera.updateProjectionMatrix();
+			updateHeroCameraOffset();
 			renderer.setSize(width, height, false);
 		});
 		resizeObs.observe(containerEl);
@@ -523,26 +524,36 @@
 		return tex;
 	}
 
+	function updateHeroCameraOffset(): void {
+		if (!camera) return;
+		if (heroMode && viewW >= 1140) {
+			camera.setViewOffset(viewW, viewH, -viewW * 0.165, viewH * 0.03, viewW, viewH);
+		} else {
+			camera.clearViewOffset();
+		}
+		camera.updateProjectionMatrix();
+	}
+
 	function applyThemeLights(theme: 'light' | 'dark'): void {
 		if (!hemiLight || !sunLight || !fillLight) return;
 		if (theme === 'dark') {
-			hemiLight.color.set(0x9ec5ff);
-			hemiLight.groundColor.set(0x0b101b);
-			hemiLight.intensity = 1.05;
-			sunLight.color.set(0xfff0d6);
-			sunLight.intensity = 1.38;
+			hemiLight.color.set(0xb9d7ff);
+			hemiLight.groundColor.set(0x1b2436);
+			hemiLight.intensity = 1.24;
+			sunLight.color.set(0xffe7c2);
+			sunLight.intensity = 1.72;
 			fillLight.color.set(0xf59e0b);
-			fillLight.intensity = 0.56;
+			fillLight.intensity = 0.72;
 		} else {
 			hemiLight.color.set(0xffffff);
 			hemiLight.groundColor.set(0x64748b);
-			hemiLight.intensity = 1.22;
+			hemiLight.intensity = 1.26;
 			sunLight.color.set(0xfff9ee);
-			sunLight.intensity = 1.52;
+			sunLight.intensity = 1.56;
 			fillLight.color.set(0xc84b15);
-			fillLight.intensity = 0.34;
+			fillLight.intensity = 0.36;
 		}
-		const warmIntensity = theme === 'dark' ? 2.5 : 1.05;
+		const warmIntensity = theme === 'dark' ? 3.3 : 1.2;
 		for (const pl of roomWarmLights) {
 			pl.intensity = warmIntensity;
 		}
@@ -618,7 +629,7 @@
 		}
 
 		// Warm classroom interior illumination casts cozy amber depth inside cutaway rooms
-		const warmIntensity = docTheme() === 'dark' ? 2.5 : 1.05;
+		const warmIntensity = docTheme() === 'dark' ? 3.3 : 1.2;
 		for (const [lx, lz] of [
 			[-5.5, -10.5],
 			[6.8, -10.0],
@@ -626,8 +637,8 @@
 			[-4.2, 10.2],
 			[6.8, 10.2]
 		]) {
-			const pl = new three.PointLight(0xffbd6b, warmIntensity, 16, 1.7);
-			pl.position.set(lx, 2.4, lz);
+			const pl = new three.PointLight(0xffc878, warmIntensity, 20, 1.55);
+			pl.position.set(lx, 2.55, lz);
 			floorGroup.add(pl);
 			roomWarmLights.push(pl);
 		}
@@ -695,18 +706,51 @@
 		buildStairwell(floorGroup, BUILDING_FOOTPRINT.northStair.x, BUILDING_FOOTPRINT.northStair.z, pal, 'north');
 		buildStairwell(floorGroup, BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z, pal, 'south');
 
-		// Outer brick perimeter walls + cutaway front wall
+		// Outer brick perimeter walls, concrete cornice trim, illuminated window bays & cutaway edge
+		const isDark = docTheme() === 'dark';
 		const outerWallMat = brickTex
-			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.78 })
-			: new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.75 });
-		const lowFrontMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.8 });
-		addWallSegment(floorGroup, 0, -14.0, 24.0, 0.22, 1.65, outerWallMat);
-		addWallSegment(floorGroup, 12.0, 0, 0.22, 28.0, 1.65, outerWallMat);
-		addWallSegment(floorGroup, -12.0, -9.5, 0.22, 9.0, 1.45, outerWallMat);
+			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.74 })
+			: new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.74 });
+		const corniceMat = new three.MeshStandardMaterial({
+			color: isDark ? 0xb8aa98 : 0xe6dccc,
+			roughness: 0.65
+		});
+		const windowGlassMat = new three.MeshStandardMaterial({
+			color: isDark ? 0xffd089 : 0xbae6fd,
+			emissive: isDark ? 0xf59e0b : 0x38bdf8,
+			emissiveIntensity: isDark ? 0.85 : 0.25,
+			roughness: 0.22
+		});
+		const lowFrontMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.78 });
+
+		addWallSegment(floorGroup, 0, -14.0, 24.0, 0.24, 1.72, outerWallMat);
+		addWallSegment(floorGroup, 12.0, 0, 0.24, 28.0, 1.72, outerWallMat);
+		addWallSegment(floorGroup, -12.0, -9.5, 0.24, 9.0, 1.52, outerWallMat);
 		addWallSegment(floorGroup, -12.0, 10.0, 0.2, 8.0, 1.05, lowFrontMat);
 		addWallSegment(floorGroup, 0, 14.0, 24.0, 0.2, 0.88, lowFrontMat);
 		// Courtyard inner parapet glass rail
 		addWallSegment(floorGroup, 2.0, 0.5, 0.14, 11.0, 0.58, lowFrontMat);
+
+		// Architectural cornice ledge along outer elevations
+		const corniceNorth = new three.Mesh(new three.BoxGeometry(24.3, 0.14, 0.34), corniceMat);
+		corniceNorth.position.set(0, 1.94, -14.0);
+		const corniceEast = new three.Mesh(new three.BoxGeometry(0.34, 0.14, 28.3), corniceMat);
+		corniceEast.position.set(12.0, 1.94, 0);
+		floorGroup.add(corniceNorth, corniceEast);
+
+		// Warm exterior window bays on the lower brick plinth (gives evening miniature diorama depth)
+		for (let wx = -9.5; wx <= 9.5; wx += 3.8) {
+			const winN = new three.Mesh(new three.BoxGeometry(1.9, 0.65, 0.08), windowGlassMat);
+			winN.position.set(wx, -0.92, -14.11);
+			const winS = new three.Mesh(new three.BoxGeometry(1.9, 0.65, 0.08), windowGlassMat);
+			winS.position.set(wx, -0.92, 14.11);
+			floorGroup.add(winN, winS);
+		}
+		for (let wz = -11.0; wz <= 11.0; wz += 4.4) {
+			const winE = new three.Mesh(new three.BoxGeometry(0.08, 0.65, 2.1), windowGlassMat);
+			winE.position.set(12.21, -0.92, wz);
+			floorGroup.add(winE);
+		}
 
 		// Build every room on this floor with clickable slab, cutaway walls, doorway & furniture
 		for (const spec of specs) {
@@ -970,14 +1014,14 @@
 			}
 		}
 		if (floor === 'auditorium') {
-			targetLook = { x: insetRightPx > 0 ? 4.8 : 2.6, y: 0.5, z: -9.5 };
-			targetRadius = compact ? 23 : insetRightPx > 0 ? 27 : heroMode ? 26 : 22;
-			targetPolar = 0.85;
+			targetLook = { x: insetRightPx > 0 ? 4.8 : heroMode ? 1.5 : 2.6, y: 0.5, z: -9.5 };
+			targetRadius = compact ? 23 : insetRightPx > 0 ? 27 : heroMode ? 28 : 22;
+			targetPolar = 0.86;
 			return;
 		}
-		targetLook = { x: insetRightPx > 0 ? 3.4 : heroMode ? 0.2 : 0.4, y: heroMode ? 0.2 : 0.4, z: heroMode ? 0.4 : 0.3 };
-		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : heroMode ? 36.5 : 31;
-		targetPolar = heroMode ? 0.86 : 0.84;
+		targetLook = { x: insetRightPx > 0 ? 3.4 : heroMode ? 0.0 : 0.4, y: heroMode ? 0.2 : 0.4, z: heroMode ? 0.0 : 0.3 };
+		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : heroMode ? 40.5 : 31;
+		targetPolar = heroMode ? 0.88 : 0.84;
 	}
 
 	function currentFloorNumber(): number {
@@ -1058,7 +1102,7 @@
 	}
 
 	export function adjustZoom(factor: number): void {
-		targetRadius = Math.min(44, Math.max(9, targetRadius * factor));
+		targetRadius = Math.min(54, Math.max(9, targetRadius * factor));
 	}
 
 	function stepWalkDirection(dx: number, dz: number, dt: number): void {
@@ -1217,7 +1261,7 @@
 				occupantCount: dbRoom?.occupants?.length ?? 0,
 				x: px,
 				y: py,
-				visible: visible && px > -40 && px < viewW + 40 && py > -20 && py < viewH + 20,
+				visible: visible && px > 32 && px < viewW - 32 && py > 22 && py < viewH - 22,
 				roomId: dbRoom?.id_ruang ?? null
 			});
 		}
@@ -1643,7 +1687,8 @@
 		background: transparent;
 		border: 0;
 		border-radius: 0;
-		min-height: 460px;
+		height: 100%;
+		min-height: 100%;
 	}
 
 	.diorama-canvas {
@@ -1933,7 +1978,7 @@
 		.diorama-controls {
 			left: 8px;
 			right: 8px;
-			bottom: 8px;
+			bottom: 66px;
 			gap: 6px;
 		}
 

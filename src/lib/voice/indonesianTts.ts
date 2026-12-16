@@ -30,6 +30,7 @@ export interface SynthesizedAudio {
 
 export interface IndonesianTtsController {
 	unlockAudio(): void;
+	prefetch(text: string, options?: Pick<TtsSpeakOptions, 'voiceGender' | 'mood'>): Promise<void>;
 	preload(onProgress?: (progress: TtsProgress) => void): Promise<void>;
 	synthesize(text: string, options?: TtsSpeakOptions): Promise<SynthesizedAudio>;
 	speak(text: string, options?: TtsSpeakOptions): Promise<void>;
@@ -342,6 +343,7 @@ export function createIndonesianTts(): IndonesianTtsController {
 	if (typeof window === 'undefined') {
 		return {
 			unlockAudio() {},
+			async prefetch() {},
 			async preload() {},
 			async synthesize() {
 				throw new Error('TTS hanya didukung di browser.');
@@ -378,6 +380,66 @@ export function createIndonesianTts(): IndonesianTtsController {
 	let phonemizeStdout: string[] = [];
 	let loadPromise: Promise<void> | null = null;
 	const progressListeners = new Set<(progress: TtsProgress) => void>();
+	const NEURAL_CACHE_LIMIT = 24;
+	const neuralMp3Cache = new Map<string, ArrayBuffer>();
+	const neuralInFlight = new Map<string, Promise<ArrayBuffer | null>>();
+
+	function getCachedNeuralMp3(key: string): ArrayBuffer | null {
+		const hit = neuralMp3Cache.get(key);
+		if (!hit) return null;
+		neuralMp3Cache.delete(key);
+		neuralMp3Cache.set(key, hit);
+		return hit;
+	}
+
+	function setCachedNeuralMp3(key: string, bytes: ArrayBuffer): void {
+		if (neuralMp3Cache.has(key)) {
+			neuralMp3Cache.delete(key);
+		} else if (neuralMp3Cache.size >= NEURAL_CACHE_LIMIT) {
+			const oldest = neuralMp3Cache.keys().next().value;
+			if (oldest !== undefined) neuralMp3Cache.delete(oldest);
+		}
+		neuralMp3Cache.set(key, bytes);
+	}
+
+	async function fetchNeuralMp3(
+		normalized: string,
+		voiceGender: VoiceGender,
+		mood: VoiceMood
+	): Promise<ArrayBuffer | null> {
+		const cacheKey = `${voiceGender}|${mood}|${normalized}`;
+		const cached = getCachedNeuralMp3(cacheKey);
+		if (cached) return cached;
+
+		const existing = neuralInFlight.get(cacheKey);
+		if (existing) return existing;
+
+		const pending = (async () => {
+			try {
+				const res = await fetch('/api/tts', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						text: normalized,
+						voiceGender,
+						mood
+					})
+				});
+				if (!res.ok) return null;
+				const mp3Bytes = await res.arrayBuffer();
+				if (mp3Bytes.byteLength < 64) return null;
+				setCachedNeuralMp3(cacheKey, mp3Bytes);
+				return mp3Bytes;
+			} catch {
+				return null;
+			} finally {
+				neuralInFlight.delete(cacheKey);
+			}
+		})();
+
+		neuralInFlight.set(cacheKey, pending);
+		return pending;
+	}
 
 	function notifyProgress(progress: TtsProgress): void {
 		for (const listener of progressListeners) {
@@ -668,28 +730,22 @@ export function createIndonesianTts(): IndonesianTtsController {
 		const normalized = normalizeIndonesianForSpeech(text);
 		if (!normalized || isCancelled()) return null;
 
-		const res = await fetch('/api/tts', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				text: normalized,
-				voiceGender: options?.voiceGender ?? 'female',
-				mood: options?.mood ?? 'cheerful'
-			})
-		});
-		if (!res.ok || isCancelled()) return null;
-
-		const mp3Bytes = await res.arrayBuffer();
-		if (mp3Bytes.byteLength < 64 || isCancelled()) return null;
+		const mp3Bytes = await fetchNeuralMp3(
+			normalized,
+			options?.voiceGender ?? 'female',
+			options?.mood ?? 'cheerful'
+		);
+		if (!mp3Bytes || isCancelled()) return null;
 
 		const ctx = ensureAudioContext();
 		if (ctx) {
 			try {
 				const decoded = await ctx.decodeAudioData(mp3Bytes.slice(0));
 				if (!isCancelled()) {
-					const mono = new Float32Array(decoded.getChannelData(0));
-					const wavBuffer = encodeWavPcm16(mono, decoded.sampleRate);
-					options?.onAudioReady?.(wavBuffer, decoded.sampleRate);
+					if (options?.onAudioReady) {
+						const mono = new Float32Array(decoded.getChannelData(0));
+						options.onAudioReady(encodeWavPcm16(mono, decoded.sampleRate), decoded.sampleRate);
+					}
 					return { audioBuffer: decoded, mp3Bytes };
 				}
 			} catch {
@@ -745,6 +801,91 @@ export function createIndonesianTts(): IndonesianTtsController {
 		}
 	}
 
+	async function playDecodedBuffer(
+		audioBuffer: AudioBuffer,
+		seq: number,
+		onStateChange?: (status: TtsStatus, detail?: string) => void,
+		options?: { playbackRate?: number; onLevel?: (rms: number) => void }
+	): Promise<boolean> {
+		if (seq !== utteranceSeq || audioBuffer.length === 0) return false;
+		const rate = options?.playbackRate ?? 1;
+		const ctx = ensureAudioContext();
+		if (!ctx) return false;
+
+		try {
+			if (ctx.state === 'suspended') {
+				await resumeWithTimeout(ctx, 250);
+			}
+		} catch (error) {
+			if (isNotAllowedError(error)) {
+				setStatus('error', onStateChange, 'AUTOPLAY_BLOCKED');
+				return true;
+			}
+		}
+
+		if (seq !== utteranceSeq) return true;
+		if (ctx.state !== 'running') {
+			setStatus('error', onStateChange, 'AUTOPLAY_BLOCKED');
+			return true;
+		}
+
+		const source = ctx.createBufferSource();
+		source.buffer = audioBuffer;
+		source.playbackRate.value = rate;
+
+		if (options?.onLevel && typeof ctx.createAnalyser === 'function') {
+			const analyser = ctx.createAnalyser();
+			analyser.fftSize = 128;
+			source.connect(analyser);
+			analyser.connect(ctx.destination);
+			const timeData = new Uint8Array(analyser.fftSize);
+			activeOnLevel = options.onLevel;
+			const sampleLevel = () => {
+				if (seq !== utteranceSeq || activeSource !== source) return;
+				analyser.getByteTimeDomainData(timeData);
+				let sum = 0;
+				for (let i = 0; i < timeData.length; i += 1) {
+					const v = (timeData[i] - 128) / 128;
+					sum += v * v;
+				}
+				const rms = Math.min(1, Math.sqrt(sum / timeData.length) * 3.2);
+				options.onLevel?.(rms);
+				levelRaf = requestAnimationFrame(sampleLevel);
+			};
+			levelRaf = requestAnimationFrame(sampleLevel);
+		} else {
+			source.connect(ctx.destination);
+		}
+
+		activeSource = source;
+		setStatus('speaking', onStateChange);
+
+		await new Promise<void>((resolve) => {
+			resolvePlayback = resolve;
+			source.onended = () => {
+				stopLevelMeter();
+				if (activeSource === source) {
+					try {
+						source.disconnect();
+					} catch {
+						// Ignore disconnect errors.
+					}
+					activeSource = null;
+				}
+				if (resolvePlayback === resolve) {
+					resolvePlayback = null;
+				}
+				resolve();
+			};
+			source.start(0);
+		});
+
+		if (seq === utteranceSeq && status === 'speaking') {
+			setStatus('idle', onStateChange);
+		}
+		return true;
+	}
+
 	async function playAudioBuffer(
 		samples: Float32Array,
 		sampleRate: number,
@@ -758,80 +899,9 @@ export function createIndonesianTts(): IndonesianTtsController {
 
 		const ctx = ensureAudioContext();
 		if (ctx) {
-			try {
-				if (ctx.state === 'suspended') {
-					await resumeWithTimeout(ctx, 250);
-				}
-			} catch (error) {
-				if (isNotAllowedError(error)) {
-					setStatus('error', onStateChange, 'AUTOPLAY_BLOCKED');
-					return;
-				}
-			}
-
-			if (seq !== utteranceSeq) return;
-			if (ctx.state !== 'running') {
-				setStatus('error', onStateChange, 'AUTOPLAY_BLOCKED');
-				return;
-			}
-
 			const audioBuffer = ctx.createBuffer(1, samples.length, sampleRate);
 			audioBuffer.getChannelData(0).set(samples);
-
-			const source = ctx.createBufferSource();
-			source.buffer = audioBuffer;
-			source.playbackRate.value = rate;
-
-			if (options?.onLevel && typeof ctx.createAnalyser === 'function') {
-				const analyser = ctx.createAnalyser();
-				analyser.fftSize = 128;
-				source.connect(analyser);
-				analyser.connect(ctx.destination);
-				const timeData = new Uint8Array(analyser.fftSize);
-				activeOnLevel = options.onLevel;
-				const sampleLevel = () => {
-					if (seq !== utteranceSeq || activeSource !== source) return;
-					analyser.getByteTimeDomainData(timeData);
-					let sum = 0;
-					for (let i = 0; i < timeData.length; i += 1) {
-						const v = (timeData[i] - 128) / 128;
-						sum += v * v;
-					}
-					const rms = Math.min(1, Math.sqrt(sum / timeData.length) * 3.2);
-					options.onLevel?.(rms);
-					levelRaf = requestAnimationFrame(sampleLevel);
-				};
-				levelRaf = requestAnimationFrame(sampleLevel);
-			} else {
-				source.connect(ctx.destination);
-			}
-
-			activeSource = source;
-			setStatus('speaking', onStateChange);
-
-			await new Promise<void>((resolve) => {
-				resolvePlayback = resolve;
-				source.onended = () => {
-					stopLevelMeter();
-					if (activeSource === source) {
-						try {
-							source.disconnect();
-						} catch {
-							// Ignore disconnect errors.
-						}
-						activeSource = null;
-					}
-					if (resolvePlayback === resolve) {
-						resolvePlayback = null;
-					}
-					resolve();
-				};
-				source.start(0);
-			});
-
-			if (seq === utteranceSeq && status === 'speaking') {
-				setStatus('idle', onStateChange);
-			}
+			await playDecodedBuffer(audioBuffer, seq, onStateChange, options);
 			return;
 		}
 
@@ -878,6 +948,11 @@ export function createIndonesianTts(): IndonesianTtsController {
 
 	return {
 		unlockAudio,
+		async prefetch(text: string, options?: Pick<TtsSpeakOptions, 'voiceGender' | 'mood'>): Promise<void> {
+			const normalized = normalizeIndonesianForSpeech(text);
+			if (!normalized) return;
+			await fetchNeuralMp3(normalized, options?.voiceGender ?? 'female', options?.mood ?? 'cheerful');
+		},
 		async preload(onProgress?: (progress: TtsProgress) => void): Promise<void> {
 			if (session && voiceConfig && phonemizer && ortModule) return;
 			status = 'loading-model';
@@ -917,16 +992,10 @@ export function createIndonesianTts(): IndonesianTtsController {
 					const neural = await synthesizeNeuralServer(text, options, isCancelled);
 					if (isCancelled()) return;
 					if (neural?.audioBuffer) {
-						const mono = neural.audioBuffer.getChannelData(0);
-						const wavBuffer = encodeWavPcm16(mono, neural.audioBuffer.sampleRate);
-						await playAudioBuffer(
-							mono,
-							neural.audioBuffer.sampleRate,
-							wavBuffer,
-							seq,
-							options?.onStateChange,
-							{ playbackRate: 1, onLevel: options?.onLevel }
-						);
+						await playDecodedBuffer(neural.audioBuffer, seq, options?.onStateChange, {
+							playbackRate: 1,
+							onLevel: options?.onLevel
+						});
 						return;
 					}
 					if (neural?.mp3Bytes) {

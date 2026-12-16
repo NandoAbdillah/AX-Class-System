@@ -19,7 +19,12 @@
 	let avatarInsideRoom = $state<TwinRoom | null>(null);
 	let dioramaRef = $state<ReturnType<typeof FloorDiorama3D> | null>(null);
 	let heroEl = $state<HTMLElement | null>(null);
+	let canvasLayerEl = $state<HTMLDivElement | null>(null);
+	let stageFocused = $state(false);
+	let scrolledPastTop = $state(false);
 	let motionAnimate: ((el: Element, keyframes: Record<string, unknown>, opts?: Record<string, unknown>) => unknown) | null = null;
+
+	const hideHeroLockup = $derived(stageFocused || scrolledPastTop);
 
 	const rooms = $derived((data.rooms ?? []) as TwinRoom[]);
 	const openCount = $derived(rooms.filter((r) => r.status_ruang === 'kosong').length);
@@ -58,14 +63,15 @@
 		Math.max(0, HERO_FLOORS.findIndex((f) => f.id === activeTab))
 	);
 	const ARC_STOPS = [
-		{ x: 64, y: 40 },
-		{ x: 40, y: 112 },
-		{ x: 26, y: 184 },
-		{ x: 26, y: 256 },
-		{ x: 40, y: 328 },
-		{ x: 64, y: 396 }
+		{ x: 54, y: 24 },
+		{ x: 42.5, y: 100.4 },
+		{ x: 36.7, y: 176.8 },
+		{ x: 36.7, y: 253.2 },
+		{ x: 42.5, y: 329.6 },
+		{ x: 54, y: 406 }
 	];
 	const activeArcPoint = $derived(ARC_STOPS[activeFloorIndex] ?? ARC_STOPS[0]);
+	const arcDashOffset = $derived(100 - activeFloorIndex * 20);
 
 	function floorOpenCount(floorId: StageTab): number {
 		if (floorId === '3d') return openCount;
@@ -87,6 +93,7 @@
 	function triggerFloorSelect(floorId: StageTab, btn?: HTMLButtonElement | null) {
 		activeTab = floorId;
 		avatarInsideRoom = null;
+		stageFocused = false;
 		if (btn && motionAnimate && !shouldReduceMotion()) {
 			motionAnimate(
 				btn,
@@ -97,6 +104,7 @@
 	}
 
 	function triggerPresetSelect(presetId: string, btn?: HTMLButtonElement | null) {
+		stageFocused = false;
 		campusUi.selectPreset(presetId);
 		if (btn && motionAnimate && !shouldReduceMotion()) {
 			motionAnimate(
@@ -169,6 +177,37 @@
 		let revertGsap: (() => void) | undefined;
 		let alive = true;
 
+		const handleHeroScroll = () => {
+			const nextScrolled = window.scrollY > 48;
+			scrolledPastTop = nextScrolled;
+			if (nextScrolled) stageFocused = false;
+		};
+
+		const handleHeroKeydown = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') {
+				stageFocused = false;
+				return;
+			}
+			const activeTag = document.activeElement?.tagName;
+			if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+			if (
+				['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(
+					event.code
+				)
+			) {
+				stageFocused = true;
+			}
+		};
+
+		const handleCanvasFocus = () => {
+			stageFocused = true;
+		};
+
+		handleHeroScroll();
+		window.addEventListener('scroll', handleHeroScroll, { passive: true });
+		window.addEventListener('keydown', handleHeroKeydown);
+		canvasLayerEl?.addEventListener('pointerdown', handleCanvasFocus, { passive: true });
+
 		(async () => {
 			try {
 				const [{ gsap }, { ScrollTrigger }, motionPkg] = await Promise.all([
@@ -224,6 +263,9 @@
 
 		return () => {
 			alive = false;
+			window.removeEventListener('scroll', handleHeroScroll);
+			window.removeEventListener('keydown', handleHeroKeydown);
+			canvasLayerEl?.removeEventListener('pointerdown', handleCanvasFocus);
 			revertGsap?.();
 		};
 	});
@@ -247,66 +289,103 @@
 	<section bind:this={heroEl} class="hero-stage-shell" aria-labelledby="hero-heading">
 		<div class="hero-ambient" aria-hidden="true"></div>
 
+		<!-- Full-bleed 3D Diorama Layer (rotates across full hero width with zero edge clipping) -->
+		<div bind:this={canvasLayerEl} class="hero-canvas-layer">
+			<div class="hero-diorama-glow" aria-hidden="true"></div>
+			<div class="hero-3d-frame">
+				{#if activeTab === '3d'}
+					<Campus3DExplorer
+						{rooms}
+						initialAvatar={effectiveAvatar}
+						isLoggedIn={Boolean(data.user)}
+						onselectroom={openRoomInTwin}
+					/>
+				{:else}
+					<FloorDiorama3D
+						bind:this={dioramaRef}
+						{rooms}
+						activeFloor={activeTab}
+						selectedRoomId={selectedPreviewRoomId}
+						accessibilityMode={previewA11y}
+						avatarConfig={effectiveAvatar}
+						heroMode={true}
+						compact={false}
+						onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
+						onavatarroomchange={(room) => (avatarInsideRoom = room)}
+						onfloorchange={(next) => (activeTab = next)}
+					/>
+				{/if}
+			</div>
+		</div>
+
+		<div class="hero-stage-scrim" class:is-faded={hideHeroLockup} aria-hidden="true"></div>
+
 		<div class="hero-grid hero-wide-container">
-			<!-- Left Orbital Floor Compass -->
+			<!-- Left Orbital Floor Compass: icons cleanly left of arc, dots directly on curve -->
 			<nav class="floor-arc-rail" aria-label="Pilih lantai Gedung A10">
-				<svg class="floor-arc-svg" viewBox="0 0 88 430" aria-hidden="true">
+				<svg class="floor-arc-svg" viewBox="0 0 92 430" aria-hidden="true">
 					<path
-						d="M72 22 C16 122, 16 308, 72 408"
+						d="M 54 24 Q 18 215 54 406"
 						fill="none"
 						stroke="var(--border-strong)"
-						stroke-width="1.4"
-						opacity="0.65"
+						stroke-width="1.35"
+						opacity="0.55"
 					/>
 					<path
-						d="M72 22 C24 108, 18 220, 28 292"
+						d="M 54 24 Q 18 215 54 406"
+						pathLength="100"
 						fill="none"
 						stroke="var(--accent-terracotta)"
 						stroke-width="2"
-						opacity="0.72"
+						stroke-dasharray="100"
+						stroke-dashoffset={arcDashOffset}
+						stroke-linecap="round"
+						opacity="0.9"
 					/>
+					{#each ARC_STOPS as pt, idx (idx)}
+						<circle
+							cx={pt.x}
+							cy={pt.y}
+							r={idx === activeFloorIndex ? 4.5 : 2.6}
+							fill={idx <= activeFloorIndex ? 'var(--accent-terracotta)' : 'var(--border-strong)'}
+						/>
+					{/each}
 					<circle
 						cx={activeArcPoint.x}
 						cy={activeArcPoint.y}
-						r="10"
-						fill="var(--accent-terracotta-soft)"
+						r="8.5"
+						fill="none"
 						stroke="var(--accent-terracotta)"
-						stroke-width="1.5"
-					/>
-					<circle
-						cx={activeArcPoint.x}
-						cy={activeArcPoint.y}
-						r="4.2"
-						fill="var(--accent-terracotta)"
+						stroke-width="1.4"
+						opacity="0.85"
 					/>
 				</svg>
 
 				<div class="floor-arc-nodes">
-					{#each HERO_FLOORS as fl (fl.id)}
+					{#each HERO_FLOORS as fl, idx (fl.id)}
 						{@const isActive = activeTab === fl.id}
+						{@const pt = ARC_STOPS[idx] ?? ARC_STOPS[0]}
 						<button
 							type="button"
 							class="floor-arc-btn gsap-floor-node"
 							class:is-active={isActive}
 							aria-pressed={isActive}
+							style:--arc-x={`${pt.x}px`}
 							onclick={(e) => triggerFloorSelect(fl.id, e.currentTarget)}
 						>
 							<span class="floor-arc-icon" aria-hidden="true">
-								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55">
-									<polygon points="12,3 21,8 12,13 3,8" />
-									<polyline points="3,13 12,18 21,13" />
-									<polyline points="3,17 12,22 21,17" />
+								<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+									<polygon
+										points="12,3 21,8 12,13 3,8"
+										fill={isActive ? 'rgba(240, 110, 45, 0.28)' : 'none'}
+									/>
+									<polyline points="3,12.5 12,17.5 21,12.5" opacity={isActive ? '0.95' : '0.65'} />
+									<polyline points="3,16.8 12,21.8 21,16.8" opacity={isActive ? '0.75' : '0.45'} />
 								</svg>
 							</span>
 							<span class="floor-arc-meta">
 								<span class="floor-arc-code font-mono">
-									{#if isActive}
-										{fl.code}
-									{:else if fl.id === 'auditorium' || fl.id === '3d'}
-										{fl.label}
-									{:else}
-										{fl.code}
-									{/if}
+									{fl.id === 'auditorium' || fl.id === '3d' ? fl.label : fl.code}
 								</span>
 								{#if isActive}
 									<span class="floor-arc-label">{fl.label} (AKTIF)</span>
@@ -321,23 +400,47 @@
 			</nav>
 
 			<!-- Center-Left Monumental Typography Lockup -->
-			<div class="hero-lockup">
-				<svg class="hero-crosshair" viewBox="0 0 380 260" aria-hidden="true">
-					<line x1="0" y1="68" x2="360" y2="68" stroke="currentColor" stroke-width="0.9" />
-					<line x1="0" y1="224" x2="340" y2="224" stroke="currentColor" stroke-width="0.9" />
-					<line x1="186" y1="0" x2="186" y2="255" stroke="currentColor" stroke-width="0.9" />
-					<circle cx="186" cy="146" r="102" fill="none" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 5" />
-				</svg>
+			<div class="hero-lockup-slot">
+				{#if stageFocused && !scrolledPastTop}
+					<button
+						type="button"
+						class="restore-lockup-btn font-mono"
+						onclick={() => (stageFocused = false)}
+					>
+						Tampilkan Info
+					</button>
+				{/if}
+				<div
+					class="hero-lockup"
+					class:is-faded={hideHeroLockup}
+					aria-hidden={hideHeroLockup}
+					inert={hideHeroLockup}
+				>
+				<span class="coord-stamp font-mono gsap-hero-item">
+					<span class="coord-tick" aria-hidden="true"></span>
+					<span>[ A10 ]</span>
+					<span class="coord-tick" aria-hidden="true"></span>
+				</span>
 
-				<span class="coord-stamp font-mono gsap-hero-item">[ A10 ]</span>
 				<h1 id="hero-heading" class="hero-monument gsap-hero-item">
 					<span>LYFEE</span>
 					<span>IN A10</span>
 				</h1>
 				<p class="hero-kicker gsap-hero-item">VIRTUAL CAMPUS &amp; STUDENT LIFE</p>
+
 				<div class="hero-bracket-tag gsap-hero-item">
-					<span>TEKNIK INFORMATIKA UNESA</span>
+					<svg class="bracket-svg" viewBox="0 0 280 38" preserveAspectRatio="none" aria-hidden="true">
+						<polygon
+							points="13,1.2 267,1.2 278.5,19 267,36.8 13,36.8 1.5,19"
+							fill="var(--accent-terracotta-soft)"
+							stroke="var(--accent-terracotta)"
+							stroke-width="1.5"
+							vector-effect="non-scaling-stroke"
+						/>
+					</svg>
+					<span class="hero-bracket-text">TEKNIK INFORMATIKA UNESA</span>
 				</div>
+
 				<p class="hero-lead gsap-hero-item">
 					Jelajahi Gedung A10 secara 3D bersama karakter Chibi, pantau kelas real-time, dan
 					gunakan asisten suara interaktif Bahasa Indonesia.
@@ -365,12 +468,11 @@
 						<span>AKSESIBILITAS</span>
 					</button>
 				</div>
+				</div>
 			</div>
 
-			<!-- Center-Right Borderless 3D Architectural Diorama & Live Telemetry HUD -->
+			<!-- Right HUD Column (backdrop stays transparent to drag/rotate 3D below) -->
 			<div class="hero-diorama-wrap gsap-hero-item">
-				<div class="hero-diorama-glow" aria-hidden="true"></div>
-
 				<aside class="telemetry-hud" aria-label="Telemetri langsung Gedung A10">
 					<h2 class="telemetry-hud__title font-mono">LIVE CAMPUS TELEMETRY</h2>
 					<ul class="telemetry-hud__list">
@@ -402,47 +504,6 @@
 						</li>
 					</ul>
 				</aside>
-
-				<div class="hero-3d-frame">
-					{#if activeTab === '3d'}
-						<Campus3DExplorer
-							{rooms}
-							initialAvatar={effectiveAvatar}
-							isLoggedIn={Boolean(data.user)}
-							onselectroom={openRoomInTwin}
-						/>
-					{:else}
-						<FloorDiorama3D
-							bind:this={dioramaRef}
-							{rooms}
-							activeFloor={activeTab}
-							selectedRoomId={selectedPreviewRoomId}
-							accessibilityMode={previewA11y}
-							avatarConfig={effectiveAvatar}
-							heroMode={true}
-							compact={false}
-							onselectroom={(room) => (selectedPreviewRoomId = room.id_ruang)}
-							onavatarroomchange={(room) => (avatarInsideRoom = room)}
-							onfloorchange={(next) => (activeTab = next)}
-						/>
-					{/if}
-				</div>
-
-				<div class="presence-hud" role="status">
-					<span class="presence-dot" aria-hidden="true"></span>
-					{#if avatarInsideRoom}
-						<span>Anda di <strong class="font-mono">{avatarInsideRoom.kode_ruang}</strong></span>
-						<button
-							type="button"
-							class="presence-open-btn"
-							onclick={() => openRoomInTwin(avatarInsideRoom!)}
-						>
-							Buka Ruang
-						</button>
-					{:else}
-						<span>Posisi Avatar ({activeFloorLabel})</span>
-					{/if}
-				</div>
 			</div>
 		</div>
 
@@ -487,6 +548,17 @@
 					<span><i class="tel-dot tel-dot--open" aria-hidden="true"></i> {openCount} KELAS KOSONG (LIVE)</span>
 					<span><i class="tel-dot tel-dot--busy" aria-hidden="true"></i> {activeCheckinCount} MAHASISWA ONLINE</span>
 					<span><i class="tel-dot tel-dot--a11y" aria-hidden="true"></i> {accessibleRooms.length} AKSES RAMAH DISABILITAS</span>
+					{#if avatarInsideRoom}
+						<button
+							type="button"
+							class="presence-open-btn"
+							onclick={() => openRoomInTwin(avatarInsideRoom!)}
+						>
+							Buka {avatarInsideRoom.kode_ruang}
+						</button>
+					{:else}
+						<span class="dock-floor-tag">LOKASI: {activeFloorLabel}</span>
+					{/if}
 				</div>
 			</div>
 
@@ -771,18 +843,22 @@
 	.hero-stage-shell {
 		position: relative;
 		overflow: clip;
-		padding: 18px 0 26px;
+		min-height: clamp(680px, 84vh, 800px);
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		padding: 20px 0 26px;
 		border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
 		background:
-			radial-gradient(58% 66% at 68% 48%, rgba(240, 110, 45, 0.14) 0%, transparent 70%),
-			radial-gradient(46% 52% at 24% 48%, rgba(245, 158, 11, 0.1) 0%, transparent 72%),
+			radial-gradient(54% 66% at 69% 46%, rgba(240, 110, 45, 0.2) 0%, transparent 72%),
+			radial-gradient(40% 52% at 24% 48%, rgba(245, 158, 11, 0.11) 0%, transparent 74%),
 			var(--bg-canvas);
 	}
 
 	:global([data-theme='light']) .hero-stage-shell {
 		background:
-			radial-gradient(58% 66% at 68% 48%, rgba(184, 66, 16, 0.08) 0%, transparent 70%),
-			radial-gradient(46% 52% at 24% 48%, rgba(21, 64, 140, 0.08) 0%, transparent 72%),
+			radial-gradient(54% 66% at 69% 46%, rgba(184, 66, 16, 0.09) 0%, transparent 72%),
+			radial-gradient(40% 52% at 24% 48%, rgba(21, 64, 140, 0.08) 0%, transparent 74%),
 			var(--bg-canvas);
 	}
 
@@ -792,30 +868,64 @@
 		pointer-events: none;
 	}
 
-	.hero-grid {
+	.hero-canvas-layer {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+	}
+
+	.hero-3d-frame {
 		position: relative;
 		z-index: 2;
+		width: 100%;
+		height: 100%;
+	}
+
+	.hero-stage-scrim {
+		position: absolute;
+		inset: 0;
+		z-index: 2;
+		pointer-events: none;
+		background: linear-gradient(
+			90deg,
+			var(--bg-canvas) 0%,
+			color-mix(in srgb, var(--bg-canvas) 92%, transparent) 28%,
+			color-mix(in srgb, var(--bg-canvas) 54%, transparent) 42%,
+			transparent 56%
+		);
+		transition: opacity 300ms ease;
+	}
+
+	.hero-stage-scrim.is-faded {
+		opacity: 0;
+	}
+
+	.hero-grid {
+		position: relative;
+		z-index: 3;
+		pointer-events: none;
 		display: grid;
-		grid-template-columns: 162px minmax(280px, 390px) minmax(0, 1fr);
+		grid-template-columns: 224px minmax(300px, 410px) minmax(0, 1fr);
 		gap: 18px;
 		align-items: center;
+		flex: 1 0 auto;
 	}
 
 	/* Left Orbital Floor Compass */
 	.floor-arc-rail {
 		position: relative;
+		pointer-events: auto;
 		display: flex;
 		align-items: center;
 		min-height: 430px;
-		padding-left: 2px;
 	}
 
 	.floor-arc-svg {
 		position: absolute;
-		left: 0;
+		left: 10px;
 		top: 0;
-		width: 88px;
-		height: 100%;
+		width: 92px;
+		height: 430px;
 		pointer-events: none;
 	}
 
@@ -824,16 +934,19 @@
 		z-index: 2;
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		justify-content: space-between;
+		height: 430px;
+		padding: 0;
 		width: 100%;
 	}
 
 	.floor-arc-btn {
-		display: flex;
+		display: grid;
+		grid-template-columns: 26px 26px minmax(0, 1fr);
 		align-items: center;
-		gap: 10px;
-		min-height: 52px;
-		padding: 4px 8px 4px 4px;
+		min-height: 48px;
+		padding: 2px 6px 2px 0;
+		margin-left: calc(var(--arc-x, 42px) - 30px);
 		border: 0;
 		border-radius: 10px;
 		background: transparent;
@@ -843,33 +956,21 @@
 		transition: color 160ms ease, transform 160ms ease;
 	}
 
-	.floor-arc-btn:nth-child(1),
-	.floor-arc-btn:nth-child(6) {
-		margin-left: 44px;
-	}
-	.floor-arc-btn:nth-child(2),
-	.floor-arc-btn:nth-child(5) {
-		margin-left: 18px;
-	}
-	.floor-arc-btn:nth-child(3),
-	.floor-arc-btn:nth-child(4) {
-		margin-left: 6px;
-	}
-
 	.floor-arc-icon {
-		width: 34px;
-		height: 34px;
+		grid-column: 1;
+		width: 26px;
+		height: 26px;
 		display: grid;
 		place-items: center;
-		flex-shrink: 0;
 		color: var(--text-muted);
 		transition: color 160ms ease, transform 160ms ease;
 	}
 
 	.floor-arc-meta {
+		grid-column: 3;
 		display: flex;
 		flex-direction: column;
-		line-height: 1.18;
+		line-height: 1.15;
 		min-width: 0;
 	}
 
@@ -915,106 +1016,141 @@
 
 	.floor-arc-btn.is-active .floor-arc-icon {
 		color: var(--accent-terracotta);
-		transform: scale(1.12);
+		transform: scale(1.1);
 	}
 
 	.floor-arc-btn.is-active .floor-arc-code {
-		font-size: 1.32rem;
+		font-size: 1.38rem;
 		line-height: 1;
 		color: var(--accent-terracotta);
 	}
 
 	/* Center-Left Monumental Editorial Lockup */
+	.hero-lockup-slot {
+		position: relative;
+	}
+
+	.restore-lockup-btn {
+		position: relative;
+		z-index: 4;
+		pointer-events: auto;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 8px 16px;
+		border-radius: 999px;
+		border: 1px solid color-mix(in srgb, var(--accent-terracotta) 60%, var(--border-strong));
+		background: rgba(11, 17, 32, 0.86);
+		color: var(--text-primary);
+		font-size: 0.75rem;
+		font-weight: 700;
+		letter-spacing: 0.04em;
+		transition: border-color 150ms ease, background-color 150ms ease;
+	}
+
+	:global([data-theme='light']) .restore-lockup-btn {
+		background: rgba(255, 255, 255, 0.94);
+	}
+
+	.restore-lockup-btn:hover {
+		border-color: var(--accent-terracotta);
+	}
+
 	.hero-lockup {
 		position: relative;
+		pointer-events: auto;
 		display: flex;
 		flex-direction: column;
 		align-items: flex-start;
-		gap: 11px;
+		gap: 12px;
+		transition: opacity 280ms ease, transform 280ms ease;
 	}
 
-	.hero-crosshair {
-		position: absolute;
-		left: -26px;
-		top: -16px;
-		width: 360px;
-		height: 245px;
-		color: var(--border-strong);
-		opacity: 0.24;
+	.hero-lockup.is-faded {
+		opacity: 0;
+		transform: translate3d(-14px, 0, 0);
 		pointer-events: none;
-		z-index: 0;
 	}
 
 	.coord-stamp {
-		position: relative;
-		z-index: 1;
-		font-size: 0.84rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 0.82rem;
 		font-weight: 700;
 		color: var(--accent-terracotta);
-		letter-spacing: 0.18em;
+		letter-spacing: 0.16em;
+	}
+
+	.coord-tick {
+		width: 14px;
+		height: 1px;
+		background-color: color-mix(in srgb, var(--accent-terracotta) 65%, transparent);
 	}
 
 	.hero-monument {
-		position: relative;
-		z-index: 1;
 		font-family: var(--font-monument);
 		font-weight: 800;
-		font-size: clamp(3.15rem, 4.9vw, 4.85rem);
-		line-height: 0.94;
+		font-size: clamp(3.3rem, 5.2vw, 5.05rem);
+		line-height: 0.93;
 		letter-spacing: 0.015em;
 		display: flex;
 		flex-direction: column;
 		color: var(--hero-gold-from);
 		text-shadow:
-			0 2px 0 rgba(160, 82, 24, 0.55),
-			0 12px 30px rgba(240, 110, 45, 0.22);
+			0 2px 0 rgba(160, 82, 24, 0.62),
+			0 16px 36px rgba(240, 110, 45, 0.25);
 	}
 
 	:global([data-theme='light']) .hero-monument {
 		color: var(--hero-gold-from);
-		text-shadow: 0 2px 0 rgba(184, 66, 16, 0.16);
+		text-shadow: 0 2px 0 rgba(184, 66, 16, 0.18);
 	}
 
 	.hero-kicker {
-		position: relative;
-		z-index: 1;
 		margin-top: 2px;
 		font-family: var(--font-display);
 		font-size: 1.02rem;
 		font-weight: 700;
-		letter-spacing: 0.11em;
+		letter-spacing: 0.12em;
 		color: var(--text-primary);
 	}
 
 	.hero-bracket-tag {
 		position: relative;
-		z-index: 1;
 		display: inline-flex;
 		align-items: center;
-		padding: 7px 22px;
-		clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%, 0 50%);
-		background-color: var(--accent-terracotta-soft);
+		justify-content: center;
+		padding: 8px 26px;
 		color: var(--text-primary);
 		font-size: 0.84rem;
 		font-weight: 800;
 		letter-spacing: 0.08em;
-		box-shadow: inset 0 0 0 1.5px var(--accent-terracotta);
+	}
+
+	.bracket-svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+	}
+
+	.hero-bracket-text {
+		position: relative;
+		z-index: 1;
 	}
 
 	.hero-lead {
-		position: relative;
-		z-index: 1;
-		margin-top: 4px;
+		margin-top: 2px;
 		max-width: 36ch;
-		font-size: 0.93rem;
-		line-height: 1.55;
+		font-size: 0.94rem;
+		line-height: 1.56;
 		color: var(--text-secondary);
 	}
 
 	.hero-cta-row {
-		position: relative;
-		z-index: 1;
-		margin-top: 8px;
+		margin-top: 6px;
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
@@ -1041,10 +1177,12 @@
 	}
 
 	.cta-amber {
-		background: linear-gradient(180deg, #f27c38 0%, #c84b15 100%);
-		border: 1.5px solid #ff9d5c;
+		background: linear-gradient(180deg, #f5823d 0%, #c84b15 100%);
+		border: 1.5px solid #ffad76;
 		color: #ffffff;
-		box-shadow: 0 8px 26px rgba(200, 75, 21, 0.34);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.34),
+			0 10px 26px rgba(200, 75, 21, 0.38);
 	}
 
 	:global([data-theme='light']) .cta-amber {
@@ -1058,10 +1196,12 @@
 	}
 
 	.cta-cobalt {
-		background: linear-gradient(180deg, #1b4f9e 0%, #103269 100%);
-		border: 1.5px solid #60a5fa;
+		background: linear-gradient(180deg, #1d54a8 0%, #103269 100%);
+		border: 1.5px solid #75b4fc;
 		color: #ffffff;
-		box-shadow: 0 8px 24px rgba(21, 64, 140, 0.28);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.28),
+			0 8px 24px rgba(21, 64, 140, 0.3);
 	}
 
 	:global([data-theme='light']) .cta-cobalt {
@@ -1073,46 +1213,51 @@
 	.cta-cobalt.is-on,
 	.cta-cobalt:hover {
 		transform: translateY(-1px);
-		border-color: #93c5fd;
+		border-color: #bae0ff;
 	}
 
-	/* Center-Right Borderless 3D Stage & Live Telemetry HUD */
+	/* Right Column Telemetry HUD container */
 	.hero-diorama-wrap {
 		position: relative;
+		align-self: stretch;
 		min-width: 0;
+		pointer-events: none;
 	}
 
 	.hero-diorama-glow {
 		position: absolute;
-		inset: 12% 8% 8%;
+		right: 6%;
+		top: 12%;
+		width: min(56vw, 760px);
+		height: 76%;
 		border-radius: 50%;
-		background: radial-gradient(circle, rgba(240, 110, 45, 0.16) 0%, transparent 72%);
+		background: radial-gradient(circle, rgba(240, 110, 45, 0.24) 0%, rgba(245, 158, 11, 0.08) 42%, transparent 72%);
 		pointer-events: none;
 		z-index: 0;
 	}
 
 	:global([data-theme='light']) .hero-diorama-glow {
-		background: radial-gradient(circle, rgba(184, 66, 16, 0.08) 0%, transparent 72%);
+		background: radial-gradient(circle, rgba(184, 66, 16, 0.1) 0%, transparent 72%);
 	}
 
 	/* HUD 1 of 2 allowed subtle glass surfaces */
 	.telemetry-hud {
 		position: absolute;
-		top: 6px;
-		right: 4px;
+		top: 4px;
+		right: 0;
 		z-index: 7;
 		padding: 12px 16px;
 		clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
 		border: 1px solid color-mix(in srgb, var(--accent-terracotta) 35%, var(--border-strong));
-		background: rgba(11, 17, 32, 0.84);
+		background: rgba(11, 17, 32, 0.86);
 		backdrop-filter: blur(8px);
 		color: #f5f7fc;
-		pointer-events: none;
+		pointer-events: auto;
 		box-shadow: 0 14px 32px rgba(5, 8, 17, 0.34);
 	}
 
 	:global([data-theme='light']) .telemetry-hud {
-		background: rgba(255, 255, 255, 0.92);
+		background: rgba(255, 255, 255, 0.94);
 		color: #111827;
 		box-shadow: 0 12px 26px rgba(17, 24, 39, 0.1);
 	}
@@ -1164,39 +1309,6 @@
 		background-color: var(--state-a11y);
 	}
 
-	.hero-3d-frame {
-		position: relative;
-		z-index: 2;
-		height: clamp(470px, 65vh, 600px);
-		min-height: 460px;
-	}
-
-	.presence-hud {
-		position: absolute;
-		left: 8px;
-		bottom: 10px;
-		z-index: 6;
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		padding: 6px 12px;
-		border-radius: 999px;
-		border: 1px solid var(--border-strong);
-		background-color: var(--bg-surface);
-		color: var(--text-primary);
-		font-size: 0.76rem;
-		font-weight: 600;
-		box-shadow: var(--shadow-drawer);
-	}
-
-	.presence-dot {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: var(--state-open);
-		flex-shrink: 0;
-	}
-
 	.presence-open-btn {
 		padding: 3px 9px;
 		border-radius: 999px;
@@ -1204,20 +1316,30 @@
 		background-color: var(--accent-terracotta);
 		color: #ffffff;
 		font-family: inherit;
-		font-size: 0.72rem;
+		font-size: 0.7rem;
 		font-weight: 700;
+	}
+
+	.dock-floor-tag {
+		color: var(--accent-terracotta);
 	}
 
 	/* Bottom Sculpted Trapezoidal Chibi Dock */
 	.hero-bottom {
 		position: relative;
 		z-index: 4;
-		margin-top: 8px;
+		pointer-events: none;
+		margin-top: 10px;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: end;
 		gap: 18px;
 		padding-right: 196px;
+	}
+
+	.avatar-dock-shell,
+	.hero-bottom-right {
+		pointer-events: auto;
 	}
 
 	.avatar-dock-shell {
@@ -1415,6 +1537,8 @@
 	.schedule-column,
 	.feed-box,
 	.xp-box {
+		min-width: 0;
+		max-width: 100%;
 		background: var(--bg-surface);
 		border: 1px solid var(--border-subtle);
 		border-radius: var(--radius-md);
@@ -1576,12 +1700,15 @@
 	}
 
 	.community-column {
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
 	}
 
 	.table-scroll {
+		width: 100%;
+		max-width: 100%;
 		overflow-x: auto;
 	}
 
@@ -1708,14 +1835,32 @@
 	}
 
 	@media (max-width: 1140px) {
+		.hero-stage-shell {
+			min-height: auto;
+			display: flex;
+			flex-direction: column;
+		}
+
 		.hero-grid {
+			order: 1;
 			grid-template-columns: 1fr;
 			gap: 16px;
+			pointer-events: auto;
+		}
+
+		.hero-canvas-layer {
+			order: 2;
+			position: relative;
+			height: 430px;
+			margin-top: 12px;
+		}
+
+		.hero-stage-scrim {
+			display: none;
 		}
 
 		.floor-arc-rail {
 			min-height: auto;
-			padding-left: 0;
 		}
 
 		.floor-arc-svg {
@@ -1725,17 +1870,34 @@
 		.floor-arc-nodes {
 			flex-direction: row;
 			flex-wrap: wrap;
+			height: auto;
 			gap: 8px;
 		}
 
-		.floor-arc-btn:nth-child(n) {
+		.floor-arc-btn {
+			display: inline-flex;
+			gap: 8px;
 			margin-left: 0;
+			padding: 6px 12px;
+			border: 1px solid var(--border-subtle);
+			background-color: var(--bg-surface);
+		}
+
+		.floor-arc-btn.is-active {
+			border-color: var(--accent-terracotta);
+		}
+
+		.telemetry-hud {
+			position: static;
+			margin-top: 8px;
 		}
 
 		.hero-bottom {
+			order: 3;
 			grid-template-columns: 1fr;
 			justify-items: center;
 			padding-right: 22px;
+			margin-top: 18px;
 		}
 
 		.hero-bottom-right {
@@ -1757,19 +1919,8 @@
 			padding: 0 14px;
 		}
 
-		.telemetry-hud {
-			position: static;
-			margin-bottom: 10px;
-		}
-
-		.hero-3d-frame {
+		.hero-canvas-layer {
 			height: 360px;
-			min-height: 360px;
-		}
-
-		.presence-hud {
-			position: static;
-			margin-top: 10px;
 		}
 
 		.avatar-dock {

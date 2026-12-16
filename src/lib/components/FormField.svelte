@@ -4,6 +4,7 @@
 		name = undefined,
 		label,
 		type = 'text',
+		autocomplete = undefined,
 		value = $bindable(''),
 		placeholder = '',
 		required = false,
@@ -17,9 +18,11 @@
 		{id}
 		name={name ?? id}
 		{type}
+		{autocomplete}
 		bind:value
 		{placeholder}
 		{required}
+		spellcheck={type === 'email' || type === 'password' ? false : undefined}
 		aria-invalid={error ? 'true' : undefined}
 		aria-describedby={error ? `${id}-error` : undefined}
 	/>

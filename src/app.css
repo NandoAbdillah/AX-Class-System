@@ -441,15 +441,16 @@ textarea:disabled,
 .auth-wrap {
 	width: 100%;
 	max-width: 480px;
-	margin: 36px auto 56px;
+	margin: 24px auto 96px;
 	padding: 0 20px;
 }
 
 .auth-card {
 	background-color: var(--bg-surface);
-	border: 1px solid var(--border-subtle);
+	border: 1.5px solid color-mix(in srgb, var(--accent-terracotta) 28%, var(--border-subtle));
 	border-radius: var(--radius-lg);
-	padding: 28px;
+	padding: 28px 26px;
+	box-shadow: var(--shadow-drawer);
 }
 
 .auth-card h1 {
@@ -460,13 +461,33 @@ textarea:disabled,
 .auth-subtitle {
 	color: var(--text-muted);
 	font-size: 0.92rem;
-	margin-bottom: 20px;
+	margin-bottom: 18px;
 }
 
 .auth-form {
 	display: flex;
 	flex-direction: column;
-	gap: 16px;
+	gap: 14px;
+}
+
+@media (max-width: 640px) {
+	.auth-wrap {
+		margin: 14px auto 104px;
+		padding: 0 14px;
+	}
+
+	.auth-card {
+		padding: 20px 16px;
+	}
+
+	.auth-subtitle {
+		font-size: 0.86rem;
+		margin-bottom: 14px;
+	}
+
+	.auth-form {
+		gap: 11px;
+	}
 }
 
 .auth-footer {

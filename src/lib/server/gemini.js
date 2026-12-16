@@ -181,6 +181,7 @@ export function createGeminiClient(options = {}) {
 
 	const cooldownUntil = new Array(keys.length).fill(0);
 	let nextIndex = 0;
+	let activeModelIdx = 0;
 
 	/**
 	 * @param {GeminiGenerateInput} input
@@ -213,11 +214,15 @@ export function createGeminiClient(options = {}) {
 			systemInstruction: {
 				parts: [{ text: input.systemInstruction }]
 			},
-			contents
+			contents,
+			generationConfig: {
+				maxOutputTokens: 160,
+				temperature: 0.7
+			}
 		});
 
 		let attempts = 0;
-		let modelIdx = 0;
+		let modelIdx = activeModelIdx;
 
 		while (modelIdx < modelChain.length) {
 			const model = modelChain[modelIdx];
@@ -331,6 +336,7 @@ export function createGeminiClient(options = {}) {
 
 			if (switchModel) {
 				modelIdx++;
+				activeModelIdx = modelIdx;
 				continue;
 			}
 
