@@ -19,15 +19,21 @@ export function hashPassword(password) {
 	return `${salt}:${hash}`;
 }
 
+const HEX_REGEX = /^[0-9a-fA-F]+$/;
+
 /**
  * @param {string} password
  * @param {string | null | undefined} storedHash
  */
 export function verifyPassword(password, storedHash) {
-	if (!storedHash) return false;
+	if (typeof password !== 'string' || !password || typeof storedHash !== 'string' || !storedHash) {
+		return false;
+	}
 
-	const [salt, key] = storedHash.split(':');
-	if (!salt || !key || key.length % 2 !== 0) return false;
+	const parts = storedHash.split(':');
+	if (parts.length !== 2) return false;
+	const [salt, key] = parts;
+	if (!salt || !key || key.length !== 128 || !HEX_REGEX.test(key)) return false;
 
 	const derived = scryptSync(password, salt, 64);
 	const keyBuf = hexToBytes(key);
@@ -38,6 +44,12 @@ export function verifyPassword(password, storedHash) {
 export async function buatSesiLogin(id_pengguna) {
 	const id_sesi = `s_${randomBytes(16).toString('hex')}`;
 	const berlaku_sampai = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
+	await sql`
+		DELETE FROM sesi_login
+		WHERE id_pengguna = ${id_pengguna}
+		  AND berlaku_sampai <= now()
+	`;
 
 	await sql`
 		INSERT INTO sesi_login (id_sesi, id_pengguna, berlaku_sampai)

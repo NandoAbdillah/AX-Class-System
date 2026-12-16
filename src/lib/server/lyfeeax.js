@@ -1,15 +1,25 @@
 import { randomBytes } from 'node:crypto';
 import { sql } from './db.js';
 import { isFacilityAdminRole } from '#lib/roles.js';
+import {
+	createHttpError,
+	isRoomRentable,
+	parsePositiveInt,
+	sanitizeAvatarConfig,
+	validateFacilityCondition,
+	validatePaymentMethod
+} from './validators.js';
 
 /**
- * Award XP atomically so leaderboard totals always match riwayat_xp history.
+ * Award XP atomically (optionally participating in an active transaction)
+ * so leaderboard totals always match riwayat_xp history.
  * @param {number} id_pengguna
  * @param {string} aksi
  * @param {number} poin
+ * @param {typeof sql} [db]
  */
-export async function tambahXp(id_pengguna, aksi, poin) {
-	await sql`
+export async function tambahXp(id_pengguna, aksi, poin, db = sql) {
+	await db`
 		WITH log_insert AS (
 			INSERT INTO riwayat_xp (id_pengguna, aksi, poin)
 			VALUES (${id_pengguna}, ${aksi}, ${poin})
@@ -21,6 +31,86 @@ export async function tambahXp(id_pengguna, aksi, poin) {
 }
 
 /**
+ * Load invoices and facility repair tickets scoped by user role.
+ * @param {number | null} [currentUserId]
+ * @param {string | null} [currentRole]
+ */
+export async function getInvoicesAndTickets(currentUserId = null, currentRole = null) {
+	const isFacilityAdmin = isFacilityAdminRole(currentRole);
+	const [invoices, tickets] = await Promise.all([
+		isFacilityAdmin
+			? sql`
+				SELECT
+					t.id_transaksi,
+					t.kode_invoice,
+					t.id_peminjaman,
+					t.id_ruang,
+					r.kode_ruang,
+					r.nama_ruang,
+					t.nama_acara,
+					t.nominal,
+					t.metode_bayar,
+					t.status_bayar,
+					t.dibayar_pada,
+					t.dibuat_pada,
+					u.nama_lengkap AS nama_penyewa
+				FROM transaksi_sewa t
+				JOIN ruang r ON r.id_ruang = t.id_ruang
+				JOIN pengguna u ON u.id_pengguna = t.id_penyewa
+				ORDER BY t.dibuat_pada DESC
+				LIMIT 20
+			`
+			: currentUserId
+				? sql`
+					SELECT
+						t.id_transaksi,
+						t.kode_invoice,
+						t.id_peminjaman,
+						t.id_ruang,
+						r.kode_ruang,
+						r.nama_ruang,
+						t.nama_acara,
+						t.nominal,
+						t.metode_bayar,
+						t.status_bayar,
+						t.dibayar_pada,
+						t.dibuat_pada,
+						u.nama_lengkap AS nama_penyewa
+					FROM transaksi_sewa t
+					JOIN ruang r ON r.id_ruang = t.id_ruang
+					JOIN pengguna u ON u.id_pengguna = t.id_penyewa
+					WHERE t.id_penyewa = ${currentUserId}
+					ORDER BY t.dibuat_pada DESC
+					LIMIT 15
+				`
+				: Promise.resolve([]),
+		isFacilityAdmin
+			? sql`
+				SELECT
+					uf.id_ulasan,
+					uf.id_ruang,
+					r.kode_ruang,
+					r.nama_ruang,
+					uf.rating,
+					uf.kondisi_ac,
+					uf.kondisi_proyektor,
+					uf.komentar,
+					uf.status_tiket,
+					uf.dibuat_pada,
+					u.nama_lengkap AS pelapor
+				FROM ulasan_fasilitas uf
+				JOIN ruang r ON r.id_ruang = uf.id_ruang
+				JOIN pengguna u ON u.id_pengguna = uf.id_pengguna
+				WHERE uf.tiket_perbaikan = TRUE
+				ORDER BY (uf.status_tiket = 'terbuka') DESC, uf.dibuat_pada DESC
+				LIMIT 20
+			`
+			: Promise.resolve([])
+	]);
+	return { invoices, tickets };
+}
+
+/**
  * Load the complete live state of Gedung A10 from PostgreSQL:
  * rooms with live occupancy, active check-in avatars, facility ratings,
  * today's schedules, AX Feed posts, XP leaderboard, rental invoices, and tickets.
@@ -28,8 +118,6 @@ export async function tambahXp(id_pengguna, aksi, poin) {
  * @param {string | null} [currentRole]
  */
 export async function getCampusSnapshot(currentUserId = null, currentRole = null) {
-	const isFacilityAdmin = isFacilityAdminRole(currentRole);
-
 	const [
 		rooms,
 		activeCheckins,
@@ -37,8 +125,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 		reviews,
 		feed,
 		leaderboard,
-		invoices,
-		tickets,
+		{ invoices, tickets },
 		kelasList
 	] = await Promise.all([
 		sql`
@@ -167,74 +254,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 			ORDER BY COALESCE(xp, 0) DESC, id_pengguna ASC
 			LIMIT 10
 		`,
-		isFacilityAdmin
-			? sql`
-				SELECT
-					t.id_transaksi,
-					t.kode_invoice,
-					t.id_peminjaman,
-					t.id_ruang,
-					r.kode_ruang,
-					r.nama_ruang,
-					t.nama_acara,
-					t.nominal,
-					t.metode_bayar,
-					t.status_bayar,
-					t.dibayar_pada,
-					t.dibuat_pada,
-					u.nama_lengkap AS nama_penyewa
-				FROM transaksi_sewa t
-				JOIN ruang r ON r.id_ruang = t.id_ruang
-				JOIN pengguna u ON u.id_pengguna = t.id_penyewa
-				ORDER BY t.dibuat_pada DESC
-				LIMIT 20
-			`
-			: currentUserId
-				? sql`
-					SELECT
-						t.id_transaksi,
-						t.kode_invoice,
-						t.id_peminjaman,
-						t.id_ruang,
-						r.kode_ruang,
-						r.nama_ruang,
-						t.nama_acara,
-						t.nominal,
-						t.metode_bayar,
-						t.status_bayar,
-						t.dibayar_pada,
-						t.dibuat_pada,
-						u.nama_lengkap AS nama_penyewa
-					FROM transaksi_sewa t
-					JOIN ruang r ON r.id_ruang = t.id_ruang
-					JOIN pengguna u ON u.id_pengguna = t.id_penyewa
-					WHERE t.id_penyewa = ${currentUserId}
-					ORDER BY t.dibuat_pada DESC
-					LIMIT 15
-				`
-				: Promise.resolve([]),
-		isFacilityAdmin
-			? sql`
-				SELECT
-					uf.id_ulasan,
-					uf.id_ruang,
-					r.kode_ruang,
-					r.nama_ruang,
-					uf.rating,
-					uf.kondisi_ac,
-					uf.kondisi_proyektor,
-					uf.komentar,
-					uf.status_tiket,
-					uf.dibuat_pada,
-					u.nama_lengkap AS pelapor
-				FROM ulasan_fasilitas uf
-				JOIN ruang r ON r.id_ruang = uf.id_ruang
-				JOIN pengguna u ON u.id_pengguna = uf.id_pengguna
-				WHERE uf.tiket_perbaikan = TRUE
-				ORDER BY (uf.status_tiket = 'terbuka') DESC, uf.dibuat_pada DESC
-				LIMIT 20
-			`
-			: Promise.resolve([]),
+		getInvoicesAndTickets(currentUserId, currentRole),
 		sql`
 			SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas
 			FROM kelas_matkul
@@ -301,54 +321,71 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
  * @param {{ id_ruang: number, id_pengguna: number, kode_qr: string, status_pesan: string }} input
  */
 export async function checkInRuang({ id_ruang, id_pengguna, kode_qr, status_pesan }) {
+	const idRuang = parsePositiveInt(id_ruang);
+	if (!idRuang) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
+
 	const [room] = await sql`
 		SELECT id_ruang, kode_ruang, kunci_qr
 		FROM ruang
-		WHERE id_ruang = ${id_ruang} AND aktif = TRUE
+		WHERE id_ruang = ${idRuang} AND aktif = TRUE
 		LIMIT 1
 	`;
 	if (!room) {
-		throw new Error('Ruang tidak ditemukan.');
+		throw createHttpError(404, 'Ruang tidak ditemukan.');
 	}
-	if (kode_qr.trim() !== room.kunci_qr) {
-		throw new Error(`Kode QR tidak cocok untuk ${room.kode_ruang}. Gunakan tombol Pindai QR Ruang.`);
+	if (String(kode_qr ?? '').trim() !== room.kunci_qr) {
+		throw createHttpError(400, `Kode QR tidak cocok untuk ${room.kode_ruang}. Gunakan tombol Pindai QR Ruang.`);
 	}
 
-	// Ensure one active room presence per user at any moment.
-	await sql`
-		UPDATE kehadiran_ruang
-		SET waktu_keluar = now()
-		WHERE id_pengguna = ${id_pengguna} AND waktu_keluar IS NULL
-	`;
+	const cleanMsg = String(status_pesan ?? '').trim().slice(0, 90) || 'Sedang mengikuti kelas';
 
-	const cleanMsg = status_pesan.trim().slice(0, 90) || 'Sedang mengikuti kelas';
-	const [checkin] = await sql`
-		INSERT INTO kehadiran_ruang (id_ruang, id_pengguna, status_pesan)
-		VALUES (${id_ruang}, ${id_pengguna}, ${cleanMsg})
-		RETURNING id_kehadiran
-	`;
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		// Ensure one active room presence per user at any moment.
+		await q`
+			UPDATE kehadiran_ruang
+			SET waktu_keluar = now()
+			WHERE id_pengguna = ${id_pengguna} AND waktu_keluar IS NULL
+		`;
 
-	await tambahXp(id_pengguna, `Check-in QR di ${room.kode_ruang}`, 15);
-	return checkin;
+		const [checkin] = await q`
+			INSERT INTO kehadiran_ruang (id_ruang, id_pengguna, status_pesan)
+			VALUES (${idRuang}, ${id_pengguna}, ${cleanMsg})
+			RETURNING id_kehadiran
+		`;
+
+		await tambahXp(id_pengguna, `Check-in QR di ${room.kode_ruang}`, 15, q);
+		return checkin;
+	});
 }
 
 /**
  * @param {{ id_ruang: number, id_pengguna: number }} input
  */
 export async function checkOutRuang({ id_ruang, id_pengguna }) {
-	const updated = await sql`
-		UPDATE kehadiran_ruang
-		SET waktu_keluar = now()
-		WHERE id_ruang = ${id_ruang}
-		  AND id_pengguna = ${id_pengguna}
-		  AND waktu_keluar IS NULL
-		RETURNING id_kehadiran
-	`;
-	if (updated.length === 0) {
-		throw new Error('Anda belum check-in di ruangan ini.');
+	const idRuang = parsePositiveInt(id_ruang);
+	if (!idRuang) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
 	}
-	await tambahXp(id_pengguna, 'Check-out QR tepat waktu', 25);
-	return updated[0];
+
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const updated = await q`
+			UPDATE kehadiran_ruang
+			SET waktu_keluar = now()
+			WHERE id_ruang = ${idRuang}
+			  AND id_pengguna = ${id_pengguna}
+			  AND waktu_keluar IS NULL
+			RETURNING id_kehadiran
+		`;
+		if (updated.length === 0) {
+			throw createHttpError(400, 'Anda belum check-in di ruangan ini.');
+		}
+		await tambahXp(id_pengguna, 'Check-out QR tepat waktu', 25, q);
+		return updated[0];
+	});
 }
 
 /**
@@ -357,18 +394,35 @@ export async function checkOutRuang({ id_ruang, id_pengguna }) {
 export async function postingFeed({ id_pengguna, id_ruang, kategori, isi }) {
 	const allowed = ['info_ruang', 'diskusi', 'showcase', 'cari_tim'];
 	const cleanCat = allowed.includes(kategori) ? kategori : 'info_ruang';
-	const cleanText = isi.trim().slice(0, 400);
+	const cleanText = String(isi ?? '').trim().slice(0, 400);
 	if (!cleanText) {
-		throw new Error('Isi kiriman AX Feed tidak boleh kosong.');
+		throw createHttpError(400, 'Isi kiriman AX Feed tidak boleh kosong.');
 	}
 
-	const [post] = await sql`
-		INSERT INTO ax_feed (id_pengguna, id_ruang, kategori, isi)
-		VALUES (${id_pengguna}, ${id_ruang}, ${cleanCat}, ${cleanText})
-		RETURNING id_post
-	`;
-	await tambahXp(id_pengguna, 'Berbagi informasi di AX Feed', 10);
-	return post;
+	let idRuang = null;
+	if (id_ruang !== null && id_ruang !== undefined && id_ruang !== /** @type {any} */ ('')) {
+		idRuang = parsePositiveInt(id_ruang);
+		if (!idRuang) {
+			throw createHttpError(400, 'ID ruang tidak valid.');
+		}
+		const [room] = await sql`
+			SELECT id_ruang FROM ruang WHERE id_ruang = ${idRuang} AND aktif = TRUE LIMIT 1
+		`;
+		if (!room) {
+			throw createHttpError(400, 'Ruang yang ditautkan pada AX Feed tidak ditemukan.');
+		}
+	}
+
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const [post] = await q`
+			INSERT INTO ax_feed (id_pengguna, id_ruang, kategori, isi)
+			VALUES (${id_pengguna}, ${idRuang}, ${cleanCat}, ${cleanText})
+			RETURNING id_post
+		`;
+		await tambahXp(id_pengguna, 'Berbagi informasi di AX Feed', 10, q);
+		return post;
+	});
 }
 
 /**
@@ -389,29 +443,50 @@ export async function simpanUlasan({
 	kondisi_proyektor,
 	komentar
 }) {
-	const cleanRating = Math.min(5, Math.max(1, Math.round(rating)));
-	const cleanComment = komentar.trim().slice(0, 400);
+	const idRuang = parsePositiveInt(id_ruang);
+	if (!idRuang) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
+	const numericRating = Number(rating);
+	if (!Number.isFinite(numericRating)) {
+		throw createHttpError(400, 'Rating fasilitas tidak valid.');
+	}
+
+	const cleanRating = Math.min(5, Math.max(1, Math.round(numericRating)));
+	const cleanAc = validateFacilityCondition(kondisi_ac, 'ac');
+	const cleanProj = validateFacilityCondition(kondisi_proyektor, 'proyektor');
+	const cleanComment = String(komentar ?? '').trim().slice(0, 400);
 	if (!cleanComment) {
-		throw new Error('Tuliskan catatan singkat mengenai kondisi fasilitas ruang.');
+		throw createHttpError(400, 'Tuliskan catatan singkat mengenai kondisi fasilitas ruang.');
+	}
+
+	const [room] = await sql`
+		SELECT id_ruang FROM ruang WHERE id_ruang = ${idRuang} AND aktif = TRUE LIMIT 1
+	`;
+	if (!room) {
+		throw createHttpError(404, 'Ruang tidak ditemukan.');
 	}
 
 	// Low ratings automatically trigger an open repair ticket for building managers.
-	const needsTicket = cleanRating <= 2 || kondisi_ac === 'rusak' || kondisi_proyektor === 'rusak';
+	const needsTicket = cleanRating <= 2 || cleanAc === 'rusak' || cleanProj === 'rusak';
 	const ticketState = needsTicket ? 'terbuka' : 'normal';
 
-	const [review] = await sql`
-		INSERT INTO ulasan_fasilitas (
-			id_ruang, id_pengguna, rating, kondisi_ac, kondisi_proyektor,
-			komentar, tiket_perbaikan, status_tiket
-		)
-		VALUES (
-			${id_ruang}, ${id_pengguna}, ${cleanRating}, ${kondisi_ac}, ${kondisi_proyektor},
-			${cleanComment}, ${needsTicket}, ${ticketState}
-		)
-		RETURNING id_ulasan, tiket_perbaikan
-	`;
-	await tambahXp(id_pengguna, 'Memberi ulasan fasilitas ruang', 20);
-	return review;
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const [review] = await q`
+			INSERT INTO ulasan_fasilitas (
+				id_ruang, id_pengguna, rating, kondisi_ac, kondisi_proyektor,
+				komentar, tiket_perbaikan, status_tiket
+			)
+			VALUES (
+				${idRuang}, ${id_pengguna}, ${cleanRating}, ${cleanAc}, ${cleanProj},
+				${cleanComment}, ${needsTicket}, ${ticketState}
+			)
+			RETURNING id_ulasan, tiket_perbaikan
+		`;
+		await tambahXp(id_pengguna, 'Memberi ulasan fasilitas ruang', 20, q);
+		return review;
+	});
 }
 
 /**
@@ -435,43 +510,48 @@ export async function buatSewaSandbox({
 	jumlah_peserta,
 	metode_bayar
 }) {
+	const idRuang = parsePositiveInt(id_ruang);
+	if (!idRuang) {
+		throw createHttpError(400, 'ID ruang sewa tidak valid.');
+	}
+	const cleanEvent = String(nama_acara ?? '').trim().slice(0, 120);
+	if (!cleanEvent) {
+		throw createHttpError(400, 'Nama acara wajib diisi.');
+	}
+	const cleanMethod = validatePaymentMethod(metode_bayar);
+
 	const startMs = Date.parse(waktu_mulai);
 	const endMs = Date.parse(waktu_selesai);
 	if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
-		throw Object.assign(new Error('Rentang waktu sewa tidak valid.'), { statusCode: 400 });
+		throw createHttpError(400, 'Rentang waktu sewa tidak valid.');
 	}
 	if (startMs < Date.now() - 5 * 60 * 1000) {
-		throw Object.assign(new Error('Tanggal dan jam mulai acara sudah terlewat.'), { statusCode: 400 });
+		throw createHttpError(400, 'Tanggal dan jam mulai acara sudah terlewat.');
 	}
 
 	const [room] = await sql`
 		SELECT id_ruang, kode_ruang, lantai, kapasitas, tipe_ruang, tarif_sewa
 		FROM ruang
-		WHERE id_ruang = ${id_ruang} AND aktif = TRUE
+		WHERE id_ruang = ${idRuang} AND aktif = TRUE
 		LIMIT 1
 	`;
 	if (!room) {
-		throw Object.assign(new Error('Ruang sewa tidak ditemukan.'), { statusCode: 400 });
+		throw createHttpError(400, 'Ruang sewa tidak ditemukan.');
 	}
 	if (Number(room.lantai) === 2 || room.tipe_ruang === 'dosen') {
-		throw Object.assign(new Error('Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat disewa.'), {
-			statusCode: 400
-		});
+		throw createHttpError(400, 'Seluruh ruangan di Lantai 2 merupakan ruang dosen dan tidak dapat disewa.');
 	}
-	if (room.tipe_ruang === 'fasilitas') {
-		throw Object.assign(new Error(`Ruang ${room.kode_ruang} tidak tersedia untuk penyewaan acara.`), {
-			statusCode: 400
-		});
+	if (!isRoomRentable(room)) {
+		throw createHttpError(400, `Ruang ${room.kode_ruang} tidak tersedia untuk penyewaan acara.`);
 	}
-	if (!Number.isFinite(jumlah_peserta) || jumlah_peserta < 1) {
-		throw Object.assign(new Error('Estimasi peserta acara minimal 1 orang.'), { statusCode: 400 });
+	const parsedCount = parsePositiveInt(jumlah_peserta);
+	if (!parsedCount) {
+		throw createHttpError(400, 'Estimasi peserta acara minimal 1 orang.');
 	}
-	if (jumlah_peserta > Number(room.kapasitas)) {
-		throw Object.assign(
-			new Error(
-				`Estimasi peserta (${jumlah_peserta}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
-			),
-			{ statusCode: 400 }
+	if (parsedCount > Number(room.kapasitas)) {
+		throw createHttpError(
+			400,
+			`Estimasi peserta (${parsedCount}) melebihi kapasitas ${room.kode_ruang} (${room.kapasitas} kursi).`
 		);
 	}
 
@@ -491,13 +571,13 @@ export async function buatSewaSandbox({
 				catatan
 			)
 			VALUES (
-				${id_ruang},
+				${idRuang},
 				${id_penyewa},
 				'tambahan',
 				'menunggu_tu',
 				tstzrange(${waktu_mulai}::timestamptz, ${waktu_selesai}::timestamptz, '[)'),
-				${jumlah_peserta || 40},
-				${`Sewa kegiatan: ${nama_acara} (${kode_invoice})`}
+				${parsedCount},
+				${`Sewa kegiatan: ${cleanEvent} (${kode_invoice})`}
 			)
 			RETURNING id_peminjaman
 		`;
@@ -508,8 +588,8 @@ export async function buatSewaSandbox({
 				nama_acara, nominal, metode_bayar, status_bayar
 			)
 			VALUES (
-				${kode_invoice}, ${booking.id_peminjaman}, ${id_ruang}, ${id_penyewa},
-				${nama_acara.trim().slice(0, 120)}, ${nominal}, ${metode_bayar}, 'menunggu'
+				${kode_invoice}, ${booking.id_peminjaman}, ${idRuang}, ${id_penyewa},
+				${cleanEvent}, ${nominal}, ${cleanMethod}, 'menunggu'
 			)
 			RETURNING id_transaksi, kode_invoice, nominal, metode_bayar
 		`;
@@ -521,63 +601,91 @@ export async function buatSewaSandbox({
 }
 
 /**
- * Simulate payment settlement callback from Midtrans/Xendit Sandbox.
+ * Simulate payment settlement callback from Midtrans/Xendit Sandbox atomically
+ * so concurrent callbacks never award duplicate XP or leave partial state.
  * @param {{ kode_invoice: string, id_pengguna: number, peran: string }} input
  */
 export async function bayarInvoiceSandbox({ kode_invoice, id_pengguna, peran }) {
 	const isFacilityAdmin = isFacilityAdminRole(peran);
-	const [inv] = await sql`
-		SELECT id_transaksi, id_peminjaman, id_penyewa, status_bayar
-		FROM transaksi_sewa
-		WHERE kode_invoice = ${kode_invoice}
-		LIMIT 1
-	`;
-	if (!inv) {
-		throw new Error('Invoice tidak ditemukan.');
-	}
-	if (!isFacilityAdmin && inv.id_penyewa !== id_pengguna) {
-		throw new Error('Anda tidak berhak memproses invoice ini.');
-	}
-	if (inv.status_bayar === 'lunas') {
-		return inv;
+	const cleanInvoice = String(kode_invoice ?? '').trim();
+	if (!cleanInvoice) {
+		throw createHttpError(400, 'Kode tagihan tidak valid.');
 	}
 
-	await sql`
-		UPDATE transaksi_sewa
-		SET status_bayar = 'lunas', dibayar_pada = now()
-		WHERE id_transaksi = ${inv.id_transaksi}
-	`;
-
-	if (inv.id_peminjaman) {
-		await sql`
-			UPDATE peminjaman
-			SET status = 'disetujui'
-			WHERE id_peminjaman = ${inv.id_peminjaman}
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const [inv] = await q`
+			SELECT id_transaksi, id_peminjaman, id_penyewa, status_bayar
+			FROM transaksi_sewa
+			WHERE kode_invoice = ${cleanInvoice}
+			LIMIT 1
+			FOR UPDATE
 		`;
-	}
+		if (!inv) {
+			throw createHttpError(404, 'Invoice tidak ditemukan.');
+		}
+		if (!isFacilityAdmin && inv.id_penyewa !== id_pengguna) {
+			throw createHttpError(403, 'Anda tidak berhak memproses invoice ini.');
+		}
+		if (inv.status_bayar === 'lunas') {
+			return inv;
+		}
+		if (inv.status_bayar === 'dibatalkan') {
+			throw createHttpError(400, 'Invoice yang telah dibatalkan tidak dapat dilunasi.');
+		}
 
-	await tambahXp(inv.id_penyewa, `Pelunasan sewa ruang (${kode_invoice})`, 30);
-	return inv;
+		const [settled] = await q`
+			UPDATE transaksi_sewa
+			SET status_bayar = 'lunas', dibayar_pada = now()
+			WHERE id_transaksi = ${inv.id_transaksi}
+			  AND status_bayar <> 'lunas'
+			RETURNING id_transaksi, id_peminjaman, id_penyewa, status_bayar
+		`;
+		if (!settled) {
+			return inv;
+		}
+
+		if (settled.id_peminjaman) {
+			await q`
+				UPDATE peminjaman
+				SET status = 'disetujui'
+				WHERE id_peminjaman = ${settled.id_peminjaman}
+			`;
+		}
+
+		await tambahXp(settled.id_penyewa, `Pelunasan sewa ruang (${cleanInvoice})`, 30, q);
+		return settled;
+	});
 }
 
 /**
- * @param {{ id_pengguna: number, avatar_config: Record<string, unknown> }} input
+ * @param {{ id_pengguna: number, avatar_config: unknown }} input
  */
 export async function simpanAvatarPengguna({ id_pengguna, avatar_config }) {
+	const sanitized = sanitizeAvatarConfig(avatar_config);
 	await sql`
 		UPDATE pengguna
-		SET avatar_config = ${sql.json(/** @type {any} */ (avatar_config))}
+		SET avatar_config = ${sql.json(/** @type {any} */ (sanitized))}
 		WHERE id_pengguna = ${id_pengguna}
 	`;
+	return sanitized;
 }
 
 /**
  * @param {number} id_ulasan
  */
 export async function selesaikanTiketPerbaikan(id_ulasan) {
-	await sql`
+	const id = parsePositiveInt(id_ulasan);
+	if (!id) {
+		throw createHttpError(400, 'ID tiket perbaikan tidak valid.');
+	}
+
+	const [row] = await sql`
 		UPDATE ulasan_fasilitas
 		SET status_tiket = 'selesai'
-		WHERE id_ulasan = ${id_ulasan}
+		WHERE id_ulasan = ${id}
+		  AND tiket_perbaikan = TRUE
+		RETURNING id_ulasan, status_tiket
 	`;
+	return row ?? null;
 }

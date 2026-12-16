@@ -13,18 +13,19 @@ import {
 import {
 	bayarInvoiceSandbox,
 	buatSewaSandbox,
-	getCampusSnapshot,
+	getInvoicesAndTickets,
 	selesaikanTiketPerbaikan
 } from '#lib/server/lyfeeax.js';
+import { buildWibRange, parsePositiveInt } from '#lib/server/validators.js';
 
 export async function load({ locals }) {
 	const isManager = isManagerRole(locals.user?.peran);
 	try {
-		const [ruang, kelas, peminjaman, snapshot, studentAccounts] = await Promise.all([
+		const [ruang, kelas, peminjaman, { invoices, tickets }, studentAccounts] = await Promise.all([
 			getDaftarRuang(),
 			getDaftarKelas(),
 			getDaftarPeminjaman(),
-			getCampusSnapshot(locals.user?.id_pengguna ?? null, locals.user?.peran ?? null),
+			getInvoicesAndTickets(locals.user?.id_pengguna ?? null, locals.user?.peran ?? null),
 			isManager ? getDaftarMahasiswaDanPj() : Promise.resolve([])
 		]);
 
@@ -32,8 +33,8 @@ export async function load({ locals }) {
 			ruang,
 			kelas,
 			peminjaman,
-			invoices: snapshot.invoices,
-			tickets: snapshot.tickets,
+			invoices,
+			tickets,
 			studentAccounts,
 			dbError: ''
 		};
@@ -60,9 +61,9 @@ export const actions = {
 		}
 
 		const formData = await request.formData();
-		const id_ruang = Number(formData.get('id_ruang'));
+		const id_ruang = parsePositiveInt(formData.get('id_ruang'));
 		const id_kelas_raw = String(formData.get('id_kelas') ?? '').trim();
-		const id_kelas = id_kelas_raw ? Number(id_kelas_raw) : null;
+		const id_kelas = id_kelas_raw ? parsePositiveInt(id_kelas_raw) : null;
 		const jenis = String(formData.get('jenis') ?? 'tambahan');
 		const tanggal = String(formData.get('tanggal') ?? '').trim();
 		const jam_mulai = String(formData.get('jam_mulai') ?? '').trim();
@@ -74,20 +75,20 @@ export const actions = {
 		if (!id_ruang || !tanggal || !jam_mulai || !jam_selesai || !catatan) {
 			return fail(400, { error: 'Lengkapi ruang, tanggal, jam mulai, jam selesai, dan keperluan.' });
 		}
-
-		if (jam_selesai <= jam_mulai) {
-			return fail(400, { error: 'Jam selesai harus lebih akhir daripada jam mulai.' });
+		if (id_kelas_raw && !id_kelas) {
+			return fail(400, { error: 'Pilihan mata kuliah tidak valid.' });
 		}
 
 		try {
+			const { waktu_mulai, waktu_selesai } = buildWibRange(tanggal, jam_mulai, jam_selesai);
 			await buatPeminjaman({
 				id_ruang,
 				id_kelas,
 				id_pemohon: locals.user.id_pengguna,
 				peran: locals.user.peran,
 				jenis,
-				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
-				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
+				waktu_mulai,
+				waktu_selesai,
 				jumlah_mahasiswa,
 				catatan
 			});
@@ -100,8 +101,8 @@ export const actions = {
 					error: 'Jadwal ruangan bentrok dengan kelas lain. Pilih ruang atau jam berbeda.'
 				});
 			}
-			if (pgErr?.statusCode === 400 && err instanceof Error) {
-				return fail(400, { error: err.message });
+			if (pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500 && err instanceof Error) {
+				return fail(pgErr.statusCode, { error: err.message });
 			}
 
 			console.error('Gagal menyimpan peminjaman:', err);
@@ -117,7 +118,7 @@ export const actions = {
 		}
 
 		const fd = await request.formData();
-		const id_ruang = Number(fd.get('id_ruang'));
+		const id_ruang = parsePositiveInt(fd.get('id_ruang'));
 		const nama_acara = String(fd.get('nama_acara') ?? '').trim();
 		const tanggal = String(fd.get('tanggal') ?? '').trim();
 		const jam_mulai = String(fd.get('jam_mulai') ?? '').trim();
@@ -128,17 +129,15 @@ export const actions = {
 		if (!id_ruang || !nama_acara || !tanggal || !jam_mulai || !jam_selesai) {
 			return fail(400, { error: 'Lengkapi ruang sewa, nama acara, tanggal, dan rentang jam.' });
 		}
-		if (jam_selesai <= jam_mulai) {
-			return fail(400, { error: 'Jam selesai acara harus setelah jam mulai.' });
-		}
 
 		try {
+			const { waktu_mulai, waktu_selesai } = buildWibRange(tanggal, jam_mulai, jam_selesai);
 			const invoice = await buatSewaSandbox({
 				id_ruang,
 				id_penyewa: locals.user.id_pengguna,
 				nama_acara,
-				waktu_mulai: `${tanggal} ${jam_mulai}:00+07`,
-				waktu_selesai: `${tanggal} ${jam_selesai}:00+07`,
+				waktu_mulai,
+				waktu_selesai,
 				jumlah_peserta,
 				metode_bayar
 			});
@@ -152,8 +151,8 @@ export const actions = {
 					error: 'Jadwal sewa bentrok dengan kegiatan lain di ruangan tersebut.'
 				});
 			}
-			if (pgErr?.statusCode === 400 && err instanceof Error) {
-				return fail(400, { error: err.message });
+			if (pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500 && err instanceof Error) {
+				return fail(pgErr.statusCode, { error: err.message });
 			}
 			return fail(500, {
 				error: err instanceof Error ? err.message : 'Gagal menerbitkan tagihan sewa ruang.'
@@ -181,7 +180,17 @@ export const actions = {
 				success: `Pembayaran tagihan ${kode_invoice} berhasil dilunasi (+30 XP). Jadwal sewa otomatis disetujui.`
 			};
 		} catch (err) {
-			return fail(400, {
+			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
+			if (pgErr?.code === '23P01') {
+				return fail(409, {
+					error: 'Pembayaran tidak dapat disetujui karena slot waktu telah terpakai jadwal lain.'
+				});
+			}
+			const status =
+				pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500
+					? pgErr.statusCode
+					: 400;
+			return fail(status, {
 				error: err instanceof Error ? err.message : 'Gagal memproses pelunasan tagihan.'
 			});
 		}
@@ -195,7 +204,7 @@ export const actions = {
 		}
 
 		const formData = await request.formData();
-		const id_peminjaman = Number(formData.get('id_peminjaman'));
+		const id_peminjaman = parsePositiveInt(formData.get('id_peminjaman'));
 		const status = String(formData.get('status') ?? '');
 
 		const statusValid = ['disetujui', 'selesai', 'ditolak', 'dibatalkan'];
@@ -204,14 +213,20 @@ export const actions = {
 		}
 
 		try {
-			await ubahStatusPeminjaman(id_peminjaman, status);
+			const updated = await ubahStatusPeminjaman(id_peminjaman, status);
+			if (!updated) {
+				return fail(404, { error: `Peminjaman #${id_peminjaman} tidak ditemukan.` });
+			}
 			return { success: `Status peminjaman #${id_peminjaman} diperbarui menjadi ${status}.` };
 		} catch (err) {
-			const pgErr = /** @type {{ code?: string }} */ (err);
+			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
 				return fail(409, {
 					error: 'Tidak dapat disetujui karena bentrok dengan jadwal aktif lain.'
 				});
+			}
+			if (pgErr?.statusCode === 400 && err instanceof Error) {
+				return fail(400, { error: err.message });
 			}
 
 			console.error('Gagal mengubah status:', err);
@@ -227,14 +242,17 @@ export const actions = {
 		}
 
 		const formData = await request.formData();
-		const id_peminjaman = Number(formData.get('id_peminjaman'));
+		const id_peminjaman = parsePositiveInt(formData.get('id_peminjaman'));
 
 		if (!id_peminjaman) {
 			return fail(400, { error: 'ID peminjaman tidak ditemukan.' });
 		}
 
 		try {
-			await hapusPeminjaman(id_peminjaman);
+			const deleted = await hapusPeminjaman(id_peminjaman);
+			if (!deleted) {
+				return fail(404, { error: `Peminjaman #${id_peminjaman} tidak ditemukan.` });
+			}
 			return { success: `Peminjaman #${id_peminjaman} berhasil dihapus.` };
 		} catch (err) {
 			console.error('Gagal menghapus peminjaman:', err);
@@ -250,10 +268,13 @@ export const actions = {
 		}
 
 		const fd = await request.formData();
-		const id_ulasan = Number(fd.get('id_ulasan'));
+		const id_ulasan = parsePositiveInt(fd.get('id_ulasan'));
 		if (!id_ulasan) return fail(400, { error: 'ID tiket tidak valid.' });
 
-		await selesaikanTiketPerbaikan(id_ulasan);
+		const resolved = await selesaikanTiketPerbaikan(id_ulasan);
+		if (!resolved) {
+			return fail(404, { error: 'Tiket perbaikan tidak ditemukan.' });
+		}
 		return { success: 'Tiket perbaikan fasilitas ditandai selesai.' };
 	},
 
