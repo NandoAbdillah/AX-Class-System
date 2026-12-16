@@ -199,3 +199,35 @@ export async function buatPengguna(data) {
 
 	return row;
 }
+
+export async function getDaftarMahasiswaDanPj() {
+	return await sql`
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi
+		FROM pengguna
+		WHERE peran IN ('mahasiswa', 'pj')
+		ORDER BY CASE WHEN peran = 'pj' THEN 0 ELSE 1 END, nama_lengkap ASC
+	`;
+}
+
+/**
+ * @param {{ id_pengguna: number, peran_baru: 'mahasiswa' | 'pj' }} input
+ */
+export async function ubahPeranMahasiswaKePj({ id_pengguna, peran_baru }) {
+	if (peran_baru !== 'mahasiswa' && peran_baru !== 'pj') {
+		throw validationError('Peran tujuan hanya dapat diubah antara Mahasiswa atau PJ Kelas.');
+	}
+
+	const [row] = await sql`
+		UPDATE pengguna
+		SET peran = ${peran_baru}
+		WHERE id_pengguna = ${id_pengguna}
+		  AND peran IN ('mahasiswa', 'pj')
+		RETURNING id_pengguna, email, nama_lengkap, peran
+	`;
+
+	if (!row) {
+		throw validationError('Akun mahasiswa tidak ditemukan atau bukan termasuk peran mahasiswa/PJ.');
+	}
+
+	return row;
+}

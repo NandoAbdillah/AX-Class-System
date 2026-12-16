@@ -2,9 +2,11 @@ import { fail } from '@sveltejs/kit';
 import {
 	buatPeminjaman,
 	getDaftarKelas,
+	getDaftarMahasiswaDanPj,
 	getDaftarPeminjaman,
 	getDaftarRuang,
 	hapusPeminjaman,
+	ubahPeranMahasiswaKePj,
 	ubahStatusPeminjaman
 } from '#lib/server/booking.js';
 import {
@@ -15,12 +17,14 @@ import {
 } from '#lib/server/lyfeeax.js';
 
 export async function load({ locals }) {
+	const isManager = locals.user?.peran === 'admin' || locals.user?.peran === 'dosen';
 	try {
-		const [ruang, kelas, peminjaman, snapshot] = await Promise.all([
+		const [ruang, kelas, peminjaman, snapshot, studentAccounts] = await Promise.all([
 			getDaftarRuang(),
 			getDaftarKelas(),
 			getDaftarPeminjaman(),
-			getCampusSnapshot(locals.user?.id_pengguna ?? null, locals.user?.peran ?? null)
+			getCampusSnapshot(locals.user?.id_pengguna ?? null, locals.user?.peran ?? null),
+			isManager ? getDaftarMahasiswaDanPj() : Promise.resolve([])
 		]);
 
 		return {
@@ -29,6 +33,7 @@ export async function load({ locals }) {
 			peminjaman,
 			invoices: snapshot.invoices,
 			tickets: snapshot.tickets,
+			studentAccounts,
 			dbError: ''
 		};
 	} catch (err) {
@@ -39,6 +44,7 @@ export async function load({ locals }) {
 			peminjaman: [],
 			invoices: [],
 			tickets: [],
+			studentAccounts: [],
 			dbError: 'Tidak dapat memuat jadwal dan data ruangan saat ini. Silakan coba beberapa saat lagi.'
 		};
 	}
@@ -248,5 +254,32 @@ export const actions = {
 
 		await selesaikanTiketPerbaikan(id_ulasan);
 		return { success: 'Tiket perbaikan fasilitas ditandai selesai.' };
+	},
+
+	setStudentRole: async ({ request, locals }) => {
+		if (!locals.user || (locals.user.peran !== 'admin' && locals.user.peran !== 'dosen')) {
+			return fail(403, {
+				error: 'Hanya Dosen atau Admin Staff Tata Usaha yang dapat mengubah peran mahasiswa.'
+			});
+		}
+
+		const fd = await request.formData();
+		const id_pengguna = Number(fd.get('id_pengguna'));
+		const peran_baru = String(fd.get('peran_baru') ?? '').trim();
+
+		if (!id_pengguna || (peran_baru !== 'pj' && peran_baru !== 'mahasiswa')) {
+			return fail(400, { error: 'Data akun atau peran tujuan tidak valid.' });
+		}
+
+		try {
+			const updated = await ubahPeranMahasiswaKePj({ id_pengguna, peran_baru });
+			return {
+				success: `Peran ${updated.nama_lengkap} berhasil diubah menjadi ${peran_baru === 'pj' ? 'PJ Kelas' : 'Mahasiswa'}.`
+			};
+		} catch (err) {
+			return fail(400, {
+				error: err instanceof Error ? err.message : 'Gagal memperbarui peran mahasiswa.'
+			});
+		}
 	}
 };

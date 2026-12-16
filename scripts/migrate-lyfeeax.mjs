@@ -21,7 +21,19 @@ async function migrate() {
 	await sql`
 		ALTER TABLE pengguna
 		ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0,
-		ADD COLUMN IF NOT EXISTS avatar_config JSONB
+		ADD COLUMN IF NOT EXISTS avatar_config JSONB,
+		ADD COLUMN IF NOT EXISTS google_id VARCHAR(64)
+	`;
+
+	await sql`
+		ALTER TABLE pengguna
+		ALTER COLUMN password_hash DROP NOT NULL
+	`;
+
+	await sql`
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_pengguna_google_id
+		ON pengguna (google_id)
+		WHERE google_id IS NOT NULL
 	`;
 
 	await sql`

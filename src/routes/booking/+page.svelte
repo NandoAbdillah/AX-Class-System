@@ -15,6 +15,7 @@
 	let namaAcara = $state('');
 	let metodeBayar = $state('QRIS');
 	let filterRuang = $state('semua');
+	let cariMahasiswa = $state('');
 	let loading = $state(false);
 
 	const isManager = $derived(
@@ -43,6 +44,24 @@
 			? data.peminjaman
 			: data.peminjaman.filter((item: Record<string, any>) => item.kode_ruang === filterRuang)
 	);
+
+	const filteredStudents = $derived.by(() => {
+		const q = cariMahasiswa.trim().toLowerCase();
+		const list = (data.studentAccounts ?? []) as Array<{
+			id_pengguna: number;
+			email: string;
+			nama_lengkap: string;
+			peran: 'mahasiswa' | 'pj';
+			prodi: string;
+		}>;
+		if (!q) return list;
+		return list.filter(
+			(s) =>
+				s.nama_lengkap.toLowerCase().includes(q) ||
+				s.email.toLowerCase().includes(q) ||
+				(s.prodi ?? '').toLowerCase().includes(q)
+		);
+	});
 
 	function formatWaktu(value: string | Date): string {
 		return new Intl.DateTimeFormat('id-ID', {
@@ -402,6 +421,65 @@
 							</li>
 						{/each}
 					</ul>
+				</section>
+			{/if}
+
+			{#if isManager}
+				<section class="list-card" aria-labelledby="student-role-heading">
+					<div class="list-head">
+						<h2 id="student-role-heading">
+							Kelola Role Mahasiswa &amp; PJ Kelas ({(data.studentAccounts ?? []).length})
+						</h2>
+						<span class="code-tag">PENGELOLA A10</span>
+					</div>
+
+					<div class="student-search">
+						<label for="cari-mahasiswa" class="sr-only">Cari nama atau email mahasiswa</label>
+						<input
+							id="cari-mahasiswa"
+							type="search"
+							bind:value={cariMahasiswa}
+							placeholder="Cari nama, email @mhs.unesa.ac.id, atau prodi..."
+						/>
+					</div>
+
+					{#if filteredStudents.length === 0}
+						<p class="state-box">Tidak ada akun mahasiswa yang cocok dengan pencarian.</p>
+					{:else}
+						<ul class="invoice-list student-role-list">
+							{#each filteredStudents as student (student.id_pengguna)}
+								<li class="invoice-item">
+									<div>
+										<div class="item-top">
+											<strong>{student.nama_lengkap}</strong>
+											<span
+												class="status-pill"
+												class:status-pill--open={student.peran === 'pj'}
+												class:status-pill--busy={student.peran !== 'pj'}
+											>
+												{student.peran === 'pj' ? 'PJ Kelas' : 'Mahasiswa'}
+											</span>
+										</div>
+										<p class="item-meta font-mono">
+											{student.email} · {student.prodi}
+										</p>
+									</div>
+
+									<form method="POST" action="?/setStudentRole" use:enhance>
+										<input type="hidden" name="id_pengguna" value={student.id_pengguna} />
+										<input
+											type="hidden"
+											name="peran_baru"
+											value={student.peran === 'pj' ? 'mahasiswa' : 'pj'}
+										/>
+										<button type="submit" class="btn btn-outline btn-sm">
+											{student.peran === 'pj' ? 'Kembalikan ke Mahasiswa' : 'Jadikan PJ Kelas'}
+										</button>
+									</form>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				</section>
 			{/if}
 
@@ -787,6 +865,28 @@
 
 	.btn-danger-outline:hover:not(:disabled) {
 		opacity: 0.9;
+	}
+
+	.student-search {
+		margin-bottom: 12px;
+	}
+
+	.student-search input {
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 12px;
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		background: var(--bg-canvas);
+		color: var(--text-primary);
+		font-family: inherit;
+		font-size: 0.9rem;
+	}
+
+	.student-role-list {
+		max-height: 360px;
+		overflow-y: auto;
+		padding-right: 2px;
 	}
 
 	@media (max-width: 900px) {

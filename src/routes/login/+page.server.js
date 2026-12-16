@@ -6,6 +6,14 @@ import {
 	verifyPassword
 } from '#lib/server/auth.js';
 import { cariPenggunaByEmail } from '#lib/server/booking.js';
+import { isGoogleAuthConfigured, mapGoogleError } from '#lib/server/googleAuth.js';
+
+export function load({ url }) {
+	return {
+		googleEnabled: isGoogleAuthConfigured(),
+		oauthError: mapGoogleError(url.searchParams.get('error'))
+	};
+}
 
 export const actions = {
 	login: async ({ request, cookies }) => {
@@ -36,12 +44,12 @@ export const actions = {
 			const pgErr = /** @type {{ code?: string }} */ (err);
 			if (pgErr?.code === '42703') {
 				return fail(500, {
-					error: 'Skema tabel pengguna belum lengkap di database Neon.'
+					error: 'Skema akun belum lengkap. Hubungi pengelola sistem.'
 				});
 			}
 
 			console.error('Gagal memproses login:', err);
-			return fail(500, { error: 'Gagal memeriksa akun ke database Neon.' });
+			return fail(500, { error: 'Gagal memeriksa akun saat ini. Silakan coba lagi.' });
 		}
 
 		throw redirect(303, '/studio');

@@ -1,6 +1,13 @@
 import { fail } from '@sveltejs/kit';
 import { hashPassword } from '#lib/server/auth.js';
 import { buatPengguna } from '#lib/server/booking.js';
+import { isGoogleAuthConfigured } from '#lib/server/googleAuth.js';
+
+export function load() {
+	return {
+		googleEnabled: isGoogleAuthConfigured()
+	};
+}
 
 export const actions = {
 	default: async ({ request }) => {
@@ -35,16 +42,16 @@ export const actions = {
 		} catch (err) {
 			const pgErr = /** @type {{ code?: string }} */ (err);
 			if (pgErr?.code === '23505') {
-				return fail(409, { error: 'Email tersebut sudah terdaftar di database.' });
+				return fail(409, { error: 'Email tersebut sudah terdaftar.' });
 			}
 			if (pgErr?.code === '42703') {
 				return fail(500, {
-					error: 'Kolom password_hash belum ada di tabel pengguna. Jalankan SQL ALTER TABLE di Neon terlebih dahulu.'
+					error: 'Skema akun belum lengkap. Hubungi pengelola sistem.'
 				});
 			}
 
 			console.error('Gagal mendaftar akun:', err);
-			return fail(500, { error: 'Gagal menyimpan akun ke database Neon.' });
+			return fail(500, { error: 'Gagal menyimpan akun saat ini. Silakan coba lagi.' });
 		}
 	}
 };
