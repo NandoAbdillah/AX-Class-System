@@ -20,7 +20,17 @@
 		type A10RoomSpec,
 		type FloorKey
 	} from '#lib/studio/data/a10FloorPlans.ts';
-	import { buildRoomInterior } from '#lib/campus3d/roomFurnitureBuilder.ts';
+	import {
+		buildRoomInterior,
+		createRoomMaterials,
+		type RoomMaterials
+	} from '#lib/campus3d/roomFurnitureBuilder.ts';
+	import {
+		createDioramaTextureSet,
+		createDoorPlaqueTexture,
+		type DioramaTextureSet
+	} from '#lib/campus3d/proceduralTextures.ts';
+	import { buildFloorShell } from '#lib/campus3d/floorArchitectureBuilder.ts';
 	import { renderAvatarCanvas } from '#lib/studio/components/avatar/exporters.ts';
 	import { DEFAULT_AVATAR } from '#lib/studio/stores/studio.svelte.ts';
 	import type { AvatarConfig } from '#lib/studio/types.ts';
@@ -133,8 +143,9 @@
 	let playerSprite: THREE.Sprite | null = null;
 	let playerShadow: THREE.Mesh | null = null;
 	let playerBeacon: THREE.Mesh | null = null;
+	let walkTargetRing: THREE.Mesh | null = null;
 	let playerTexture: THREE.CanvasTexture | null = null;
-	let brickTexture: THREE.CanvasTexture | null = null;
+	let texSet: DioramaTextureSet | null = null;
 	let a11yGroup: THREE.Group | null = null;
 
 	let hemiLight: THREE.HemisphereLight | null = null;
@@ -224,10 +235,12 @@
 	$effect(() => {
 		const ready = webglReady;
 		const sel = selectedRoomId;
+		const hov = hoveredRoomCode;
 		const a11y = accessibilityMode;
 		const rList = rooms;
 		if (!ready || !three || !scene) return;
 		void sel;
+		void hov;
 		void a11y;
 		void rList;
 		updateRoomHighlights();
@@ -294,13 +307,33 @@
 
 		themeObs = new MutationObserver(() => {
 			if (!three || !scene) return;
-			applyThemeLights(docTheme());
+			const nextTheme = docTheme();
+			if (renderer) {
+				renderer.toneMappingExposure = nextTheme === 'dark' ? 1.12 : 1.04;
+			}
+			texSet?.dispose();
+			texSet = createDioramaTextureSet(three, nextTheme);
+			applyThemeLights(nextTheme);
 			rebuildFloor(activeFloor);
 		});
 		themeObs.observe(document.documentElement, {
 			attributes: true,
 			attributeFilter: ['data-theme']
 		});
+
+		const onContextLost = (e: Event) => {
+			e.preventDefault();
+			webglError = 'Konteks WebGL terhenti sementara. Memulihkan tampilan 3D...';
+		};
+		const onContextRestored = () => {
+			webglError = '';
+			if (three && scene) {
+				rebuildFloor(activeFloor);
+				rebuildOccupants();
+			}
+		};
+		canvasEl?.addEventListener('webglcontextlost', onContextLost);
+		canvasEl?.addEventListener('webglcontextrestored', onContextRestored);
 
 		window.addEventListener('keydown', handleKeyDown);
 		window.addEventListener('keyup', handleKeyUp);
@@ -310,6 +343,8 @@
 			cancelAnimationFrame(rafId);
 			window.removeEventListener('keydown', handleKeyDown);
 			window.removeEventListener('keyup', handleKeyUp);
+			canvasEl?.removeEventListener('webglcontextlost', onContextLost);
+			canvasEl?.removeEventListener('webglcontextrestored', onContextRestored);
 			resizeObs?.disconnect();
 			themeObs?.disconnect();
 			containerEl?.removeEventListener('wheel', handleWheel);
@@ -317,14 +352,15 @@
 			if (floorGroup) disposeGroup(floorGroup);
 			if (occupantGroup) disposeGroup(occupantGroup);
 			playerTexture?.dispose();
-			brickTexture?.dispose();
+			texSet?.dispose();
 			renderer?.dispose();
 			scene?.clear();
 			three = null;
 			renderer = null;
 			scene = null;
 			camera = null;
-			brickTexture = null;
+			texSet = null;
+			walkTargetRing = null;
 			roomWarmLights = [];
 			lastBuiltFloor = null;
 		};
@@ -359,6 +395,8 @@
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 		renderer.setClearColor(0x000000, 0);
 		renderer.outputColorSpace = three.SRGBColorSpace;
+		renderer.toneMapping = three.ACESFilmicToneMapping;
+		renderer.toneMappingExposure = docTheme() === 'dark' ? 1.12 : 1.04;
 		renderer.shadowMap.enabled = true;
 		renderer.shadowMap.type = three.PCFShadowMap;
 		renderer.setSize(viewW, viewH, false);
@@ -369,9 +407,11 @@
 
 		hemiLight = new three.HemisphereLight(0xf0f6ff, 0x334155, 1.15);
 		sunLight = new three.DirectionalLight(0xfffaf0, 1.45);
-		sunLight.position.set(18, 30, 22);
+		sunLight.position.set(18, 32, 22);
 		sunLight.castShadow = true;
-		sunLight.shadow.mapSize.set(1024, 1024);
+		sunLight.shadow.mapSize.set(2048, 2048);
+		sunLight.shadow.bias = -0.0005;
+		sunLight.shadow.normalBias = 0.03;
 		sunLight.shadow.camera.near = 2;
 		sunLight.shadow.camera.far = 85;
 		sunLight.shadow.camera.left = -20;
@@ -435,9 +475,24 @@
 		playerSprite.scale.set(1.22, 1.83, 1);
 		playerSprite.position.set(avatarPos.x, 1.08, avatarPos.z);
 		playerSprite.renderOrder = 10;
-		scene.add(playerShadow, playerBeacon, playerSprite);
 
-		applyThemeLights(docTheme());
+		const targetRingGeo = new three.RingGeometry(0.28, 0.42, 28);
+		targetRingGeo.rotateX(-Math.PI / 2);
+		walkTargetRing = new three.Mesh(
+			targetRingGeo,
+			new three.MeshBasicMaterial({
+				color: 0x38bdf8,
+				transparent: true,
+				opacity: 0.72,
+				depthWrite: false
+			})
+		);
+		walkTargetRing.visible = false;
+		scene.add(playerShadow, playerBeacon, walkTargetRing, playerSprite);
+
+		const initTheme = docTheme();
+		texSet = createDioramaTextureSet(three, initTheme);
+		applyThemeLights(initTheme);
 		rebuildFloor(activeFloor);
 		rebuildOccupants();
 		applyCameraPreset(activeCamMode, activeFloor);
@@ -495,40 +550,10 @@
 		}
 	}
 
-	function getBrickTexture(): THREE.CanvasTexture | null {
-		if (!three) return null;
-		if (brickTexture) return brickTexture;
-		const c = document.createElement('canvas');
-		c.width = 128;
-		c.height = 128;
-		const ctx = c.getContext('2d');
-		if (ctx) {
-			ctx.fillStyle = '#3c251d';
-			ctx.fillRect(0, 0, 128, 128);
-			const brickH = 14;
-			const brickW = 30;
-			for (let row = 0; row < 10; row++) {
-				const offset = row % 2 === 0 ? 0 : brickW / 2;
-				for (let col = -1; col < 6; col++) {
-					const shade = ((row * 7 + col * 13) % 4) * 6;
-					ctx.fillStyle = `rgb(${150 + shade}, ${66 + Math.floor(shade * 0.6)}, ${42 + Math.floor(shade * 0.4)})`;
-					ctx.fillRect(col * (brickW + 2) + offset, row * (brickH + 2), brickW, brickH);
-				}
-			}
-		}
-		const tex = new three.CanvasTexture(c);
-		tex.wrapS = three.RepeatWrapping;
-		tex.wrapT = three.RepeatWrapping;
-		tex.repeat.set(5, 2);
-		tex.colorSpace = three.SRGBColorSpace;
-		brickTexture = tex;
-		return tex;
-	}
-
 	function updateHeroCameraOffset(): void {
 		if (!camera) return;
 		if (heroMode && viewW >= 1140) {
-			camera.setViewOffset(viewW, viewH, -viewW * 0.165, viewH * 0.03, viewW, viewH);
+			camera.setViewOffset(viewW, viewH, -viewW * 0.145, viewH * 0.03, viewW, viewH);
 		} else {
 			camera.clearViewOffset();
 		}
@@ -538,23 +563,23 @@
 	function applyThemeLights(theme: 'light' | 'dark'): void {
 		if (!hemiLight || !sunLight || !fillLight) return;
 		if (theme === 'dark') {
-			hemiLight.color.set(0xb9d7ff);
+			hemiLight.color.set(0xc2dcff);
 			hemiLight.groundColor.set(0x1b2436);
-			hemiLight.intensity = 1.24;
+			hemiLight.intensity = 1.28;
 			sunLight.color.set(0xffe7c2);
-			sunLight.intensity = 1.72;
+			sunLight.intensity = 1.76;
 			fillLight.color.set(0xf59e0b);
-			fillLight.intensity = 0.72;
+			fillLight.intensity = 0.74;
 		} else {
 			hemiLight.color.set(0xffffff);
 			hemiLight.groundColor.set(0x64748b);
-			hemiLight.intensity = 1.26;
+			hemiLight.intensity = 1.28;
 			sunLight.color.set(0xfff9ee);
-			sunLight.intensity = 1.56;
+			sunLight.intensity = 1.58;
 			fillLight.color.set(0xc84b15);
 			fillLight.intensity = 0.36;
 		}
-		const warmIntensity = theme === 'dark' ? 3.3 : 1.2;
+		const warmIntensity = theme === 'dark' ? 3.5 : 1.35;
 		for (const pl of roomWarmLights) {
 			pl.intensity = warmIntensity;
 		}
@@ -568,194 +593,18 @@
 		roomWarmLights = [];
 		a11yGroup = null;
 
-		const pal = paletteForTheme(docTheme());
+		const theme = docTheme();
+		const pal = paletteForTheme(theme);
+		if (!texSet) {
+			texSet = createDioramaTextureSet(three, theme);
+		}
 		const specs = getFloorRoomsSpec(floor);
-		const brickTex = getBrickTexture();
 
-		// Architectural lower masonry plinth & facade gives diorama solid 3D weight
-		const plinthMat = brickTex
-			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.78, metalness: 0.06 })
-			: new three.MeshStandardMaterial({ color: 0x8f432b, roughness: 0.8 });
-		const plinthCapMat = new three.MeshStandardMaterial({ color: pal.slabEdge, roughness: 0.85 });
-		const plinthParts: Array<[number, number, number, number]> = [
-			[0, -9.5, 24.4, 9.2],
-			[7.0, 0.5, 10.4, 11.2],
-			[0, 10.0, 24.4, 8.2]
-		];
-		for (const [cx, cz, w, d] of plinthParts) {
-			const plinth = new three.Mesh(new three.BoxGeometry(w, 1.55, d), [
-				plinthMat,
-				plinthMat,
-				plinthCapMat,
-				plinthCapMat,
-				plinthMat,
-				plinthMat
-			]);
-			plinth.position.set(cx, -1.02, cz);
-			plinth.receiveShadow = true;
-			plinth.castShadow = true;
-			floorGroup.add(plinth);
-		}
+		buildFloorShell(three, floorGroup, floor, theme, pal, texSet, stairMeshes, roomWarmLights);
 
-		// Base C-shaped slab: North Wing, East Spine, South Wing
-		const slabMat = new three.MeshStandardMaterial({ color: pal.slab, roughness: 0.85 });
-		const edgeMat = new three.MeshStandardMaterial({ color: pal.slabEdge, roughness: 0.9 });
-
-		const parts: Array<[number, number, number, number]> = [
-			[0, -9.5, 24.4, 9.2],   // North wing
-			[7.0, 0.5, 10.4, 11.2], // East spine
-			[0, 10.0, 24.4, 8.2]    // South wing
-		];
-		for (const [cx, cz, w, d] of parts) {
-			const base = new three.Mesh(new three.BoxGeometry(w, 0.44, d), [
-				edgeMat, edgeMat, slabMat, edgeMat, edgeMat, edgeMat
-			]);
-			base.position.set(cx, -0.02, cz);
-			base.receiveShadow = true;
-			floorGroup.add(base);
-		}
-
-		// Corridor floor strips
-		const corrMat = new three.MeshStandardMaterial({ color: pal.corridor, roughness: 0.8 });
-		const corrParts: Array<[number, number, number, number]> = [
-			[0, -6.9, 23.6, 3.6],
-			[4.0, 0.5, 3.8, 11.4],
-			[0, 7.4, 23.6, 2.6]
-		];
-		for (const [cx, cz, w, d] of corrParts) {
-			const c = new three.Mesh(new three.BoxGeometry(w, 0.04, d), corrMat);
-			c.position.set(cx, 0.21, cz);
-			c.receiveShadow = true;
-			floorGroup.add(c);
-		}
-
-		// Warm classroom interior illumination casts cozy amber depth inside cutaway rooms
-		const warmIntensity = docTheme() === 'dark' ? 3.3 : 1.2;
-		for (const [lx, lz] of [
-			[-5.5, -10.5],
-			[6.8, -10.0],
-			[8.2, 0.5],
-			[-4.2, 10.2],
-			[6.8, 10.2]
-		]) {
-			const pl = new three.PointLight(0xffc878, warmIntensity, 20, 1.55);
-			pl.position.set(lx, 2.55, lz);
-			floorGroup.add(pl);
-			roomWarmLights.push(pl);
-		}
-
-		// Inner courtyard void plaza on West side so C-shape matches Denah A10
-		const yardMat = new three.MeshStandardMaterial({ color: pal.courtyard, roughness: 0.95 });
-		const yard = new three.Mesh(new three.BoxGeometry(13.6, 1.72, 10.6), yardMat);
-		yard.position.set(-5.0, -1.02, 0.5);
-		yard.receiveShadow = true;
-		floorGroup.add(yard);
-
-		const lawnMat = new three.MeshStandardMaterial({ color: pal.courtyardGrass, roughness: 0.9 });
-		const lawn = new three.Mesh(new three.BoxGeometry(9.6, 0.06, 6.8), lawnMat);
-		lawn.position.set(-5.2, -0.12, 0.5);
-		floorGroup.add(lawn);
-
-		// Courtyard crossing walkways, benches & QR check-in kiosk at South entrance
-		const stonePathMat = new three.MeshStandardMaterial({ color: pal.slabEdge, roughness: 0.86 });
-		const pathEW = new three.Mesh(new three.BoxGeometry(10.6, 0.07, 1.25), stonePathMat);
-		pathEW.position.set(-4.8, -0.11, 0.5);
-		const pathNS = new three.Mesh(new three.BoxGeometry(1.35, 0.07, 7.6), stonePathMat);
-		pathNS.position.set(-5.2, -0.11, 0.5);
-		floorGroup.add(pathEW, pathNS);
-
-		const benchMat = new three.MeshStandardMaterial({ color: pal.wood, roughness: 0.72 });
-		for (const [bx, bz] of [[-7.2, 1.9], [-2.9, -1.2]]) {
-			const bench = new three.Mesh(new three.BoxGeometry(1.4, 0.34, 0.48), benchMat);
-			bench.position.set(bx, 0.06, bz);
-			bench.castShadow = true;
-			floorGroup.add(bench);
-		}
-
-		// QR Check-in Kiosk plinth beside courtyard entry
-		const kioskFrame = new three.Mesh(
-			new three.BoxGeometry(0.65, 1.45, 0.32),
-			new three.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
-		);
-		kioskFrame.position.set(-9.4, 0.85, 6.2);
-		kioskFrame.castShadow = true;
-		const kioskScreen = new three.Mesh(
-			new three.BoxGeometry(0.48, 0.62, 0.04),
-			new three.MeshStandardMaterial({
-				color: 0xf59e0b,
-				emissive: 0xf06e2d,
-				emissiveIntensity: 0.85,
-				roughness: 0.25
-			})
-		);
-		kioskScreen.position.set(-9.4, 1.12, 6.37);
-		floorGroup.add(kioskFrame, kioskScreen);
-
-		// Architectural courtyard trees
-		const trunkMat = new three.MeshStandardMaterial({ color: 0x6b4f3a });
-		const leafMat = new three.MeshStandardMaterial({ color: 0x2f855a });
-		for (const [tx, tz] of [[-7.6, -1.2], [-3.2, 2.1], [-8.2, 2.8]]) {
-			const trunk = new three.Mesh(new three.CylinderGeometry(0.16, 0.22, 1.5, 8), trunkMat);
-			trunk.position.set(tx, 0.6, tz);
-			const crown = new three.Mesh(new three.DodecahedronGeometry(0.95, 0), leafMat);
-			crown.position.set(tx, 1.62, tz);
-			crown.castShadow = true;
-			floorGroup.add(trunk, crown);
-		}
-
-		// North & South Staircases (TG from Denah A10)
-		buildStairwell(floorGroup, BUILDING_FOOTPRINT.northStair.x, BUILDING_FOOTPRINT.northStair.z, pal, 'north');
-		buildStairwell(floorGroup, BUILDING_FOOTPRINT.southStair.x, BUILDING_FOOTPRINT.southStair.z, pal, 'south');
-
-		// Outer brick perimeter walls, concrete cornice trim, illuminated window bays & cutaway edge
-		const isDark = docTheme() === 'dark';
-		const outerWallMat = brickTex
-			? new three.MeshStandardMaterial({ map: brickTex, roughness: 0.74 })
-			: new three.MeshStandardMaterial({ color: pal.wallOuter, roughness: 0.74 });
-		const corniceMat = new three.MeshStandardMaterial({
-			color: isDark ? 0xb8aa98 : 0xe6dccc,
-			roughness: 0.65
-		});
-		const windowGlassMat = new three.MeshStandardMaterial({
-			color: isDark ? 0xffd089 : 0xbae6fd,
-			emissive: isDark ? 0xf59e0b : 0x38bdf8,
-			emissiveIntensity: isDark ? 0.85 : 0.25,
-			roughness: 0.22
-		});
-		const lowFrontMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.78 });
-
-		addWallSegment(floorGroup, 0, -14.0, 24.0, 0.24, 1.72, outerWallMat);
-		addWallSegment(floorGroup, 12.0, 0, 0.24, 28.0, 1.72, outerWallMat);
-		addWallSegment(floorGroup, -12.0, -9.5, 0.24, 9.0, 1.52, outerWallMat);
-		addWallSegment(floorGroup, -12.0, 10.0, 0.2, 8.0, 1.05, lowFrontMat);
-		addWallSegment(floorGroup, 0, 14.0, 24.0, 0.2, 0.88, lowFrontMat);
-		// Courtyard inner parapet glass rail
-		addWallSegment(floorGroup, 2.0, 0.5, 0.14, 11.0, 0.58, lowFrontMat);
-
-		// Architectural cornice ledge along outer elevations
-		const corniceNorth = new three.Mesh(new three.BoxGeometry(24.3, 0.14, 0.34), corniceMat);
-		corniceNorth.position.set(0, 1.94, -14.0);
-		const corniceEast = new three.Mesh(new three.BoxGeometry(0.34, 0.14, 28.3), corniceMat);
-		corniceEast.position.set(12.0, 1.94, 0);
-		floorGroup.add(corniceNorth, corniceEast);
-
-		// Warm exterior window bays on the lower brick plinth (gives evening miniature diorama depth)
-		for (let wx = -9.5; wx <= 9.5; wx += 3.8) {
-			const winN = new three.Mesh(new three.BoxGeometry(1.9, 0.65, 0.08), windowGlassMat);
-			winN.position.set(wx, -0.92, -14.11);
-			const winS = new three.Mesh(new three.BoxGeometry(1.9, 0.65, 0.08), windowGlassMat);
-			winS.position.set(wx, -0.92, 14.11);
-			floorGroup.add(winN, winS);
-		}
-		for (let wz = -11.0; wz <= 11.0; wz += 4.4) {
-			const winE = new three.Mesh(new three.BoxGeometry(0.08, 0.65, 2.1), windowGlassMat);
-			winE.position.set(12.21, -0.92, wz);
-			floorGroup.add(winE);
-		}
-
-		// Build every room on this floor with clickable slab, cutaway walls, doorway & furniture
+		const roomMats = createRoomMaterials(three, pal, texSet);
 		for (const spec of specs) {
-			buildRoomModule(floorGroup, spec, pal);
+			buildRoomModule(floorGroup, spec, pal, roomMats, theme);
 		}
 
 		// Accessibility wheelchair corridor highlight path
@@ -766,49 +615,18 @@
 		updateRoomHighlights();
 	}
 
-	function buildStairwell(
-		parent: THREE.Group,
-		cx: number,
-		cz: number,
-		pal: ReturnType<typeof paletteForTheme>,
-		stairId: 'north' | 'south'
-	): void {
-		if (!three) return;
-		const padMat = new three.MeshStandardMaterial({
-			color: 0xb54010,
-			roughness: 0.7,
-			transparent: true,
-			opacity: 0.28
-		});
-		const pad = new three.Mesh(new three.BoxGeometry(2.8, 0.04, 2.8), padMat);
-		pad.position.set(cx, 0.22, cz);
-		pad.userData = { stairId };
-		parent.add(pad);
-		stairMeshes.push(pad);
-
-		const mat = new three.MeshStandardMaterial({ color: pal.stair, roughness: 0.8 });
-		for (let i = 0; i < 6; i++) {
-			const step = new three.Mesh(new three.BoxGeometry(2.4, 0.14, 0.36), mat);
-			step.position.set(cx, 0.26 + i * 0.14, cz - 0.9 + i * 0.36);
-			step.receiveShadow = true;
-			step.userData = { stairId };
-			parent.add(step);
-			stairMeshes.push(step);
-		}
-	}
-
 	function buildA11yCorridorGuide(glowHex: number): THREE.Group {
 		const grp = new three!.Group();
 		if (!three) return grp;
 		const mat = new three.MeshBasicMaterial({
 			color: glowHex,
 			transparent: true,
-			opacity: 0.72
+			opacity: 0.74
 		});
 		const segments: Array<[number, number, number, number]> = [
-			[0, -6.9, 21.0, 0.32],
-			[4.0, 0.5, 0.32, 14.5],
-			[0, 7.4, 21.0, 0.32]
+			[0, -6.9, 21.0, 0.34],
+			[4.0, 0.5, 0.34, 14.5],
+			[0, 7.4, 21.0, 0.34]
 		];
 		for (const [cx, cz, w, d] of segments) {
 			const strip = new three.Mesh(new three.BoxGeometry(w, 0.05, d), mat);
@@ -825,7 +643,8 @@
 		w: number,
 		d: number,
 		h: number,
-		mat: THREE.Material
+		mat: THREE.Material,
+		capMat?: THREE.Material
 	): void {
 		if (!three) return;
 		const m = new three.Mesh(new three.BoxGeometry(w, h, d), mat);
@@ -833,21 +652,115 @@
 		m.castShadow = true;
 		m.receiveShadow = true;
 		parent.add(m);
+		if (capMat) {
+			const cap = new three.Mesh(new three.BoxGeometry(w + 0.02, 0.045, d + 0.02), capMat);
+			cap.position.set(x, 0.2 + h + 0.022, z);
+			cap.castShadow = true;
+			parent.add(cap);
+		}
+	}
+
+	function addDoorwayTrim(
+		parent: THREE.Group,
+		spec: A10RoomSpec,
+		doorGap: number,
+		wallH: number,
+		roomMats: RoomMaterials,
+		theme: 'light' | 'dark'
+	): void {
+		if (!three) return;
+		const { x, z, side } = spec.door;
+		const horiz = side === 's' || side === 'n';
+		const frameH = Math.min(wallH, 1.05);
+		const jambOff = doorGap / 2 - 0.04;
+
+		// Doorway jamb posts & subtle floor threshold strip
+		for (const sign of [-1, 1]) {
+			const post = new three.Mesh(new three.BoxGeometry(0.11, frameH, 0.16), roomMats.walnut);
+			post.position.set(
+				horiz ? x + sign * jambOff : x,
+				0.2 + frameH / 2,
+				horiz ? z : z + sign * jambOff
+			);
+			post.castShadow = true;
+			parent.add(post);
+		}
+		const threshold = new three.Mesh(
+			new three.BoxGeometry(horiz ? doorGap : 0.22, 0.03, horiz ? 0.22 : doorGap),
+			roomMats.wood
+		);
+		threshold.position.set(x, 0.235, z);
+		parent.add(threshold);
+
+		// Crisp wall-mounted room code plaque next to the doorway
+		const accent =
+			spec.tipe_ruang === 'auditorium'
+				? '#f59e0b'
+				: spec.tipe_ruang === 'lab'
+					? '#38bdf8'
+					: spec.tipe_ruang === 'dosen'
+						? '#a855f7'
+						: spec.tipe_ruang === 'fasilitas'
+							? '#64748b'
+							: '#22c55e';
+		const plaqueTex = createDoorPlaqueTexture(three, spec.kode_ruang, accent);
+		const plaqueMat = new three.MeshBasicMaterial({ map: plaqueTex });
+		const plaque = new three.Mesh(new three.BoxGeometry(0.76, 0.27, 0.03), plaqueMat);
+		const plaqueOffset = jambOff + 0.56;
+		const wallOut = theme === 'dark' ? 0.08 : 0.08;
+		if (side === 's') {
+			plaque.position.set(x + plaqueOffset, 0.2 + frameH * 0.72, z + wallOut);
+		} else if (side === 'n') {
+			plaque.position.set(x + plaqueOffset, 0.2 + frameH * 0.72, z - wallOut);
+			plaque.rotation.y = Math.PI;
+		} else if (side === 'w') {
+			plaque.position.set(x - wallOut, 0.2 + frameH * 0.72, z + plaqueOffset);
+			plaque.rotation.y = -Math.PI / 2;
+		} else {
+			plaque.position.set(x + wallOut, 0.2 + frameH * 0.72, z + plaqueOffset);
+			plaque.rotation.y = Math.PI / 2;
+		}
+		parent.add(plaque);
+	}
+
+	function floorMapForSpec(spec: A10RoomSpec): THREE.CanvasTexture | null {
+		if (!texSet) return null;
+		if (
+			spec.furniture === 'auditorium' ||
+			spec.furniture === 'coworking' ||
+			spec.kode_ruang === 'A10.02.01'
+		) {
+			return texSet.woodParquetMap;
+		}
+		if (
+			spec.furniture === 'lab-pc' ||
+			spec.furniture === 'lab-multimedia' ||
+			spec.furniture === 'lab-network' ||
+			spec.furniture === 'lab-research' ||
+			spec.furniture === 'mechanical'
+		) {
+			return texSet.labFloorMap;
+		}
+		return texSet.classroomFloorMap;
 	}
 
 	function buildRoomModule(
 		parent: THREE.Group,
 		spec: A10RoomSpec,
-		pal: ReturnType<typeof paletteForTheme>
+		pal: ReturnType<typeof paletteForTheme>,
+		roomMats: RoomMaterials,
+		theme: 'light' | 'dark'
 	): void {
 		if (!three) return;
 		const { x, z, w, d } = spec.bounds;
 
-		// Interactive room floor tile
+		// Interactive room floor tile with surface-specific texture
 		const tileGeo = new three.BoxGeometry(w - 0.16, 0.08, d - 0.16);
+		const floorTex = floorMapForSpec(spec);
 		const tileMat = new three.MeshStandardMaterial({
+			map: floorTex,
 			color: pal.openFloor,
-			roughness: 0.72
+			roughness: spec.furniture === 'auditorium' ? 0.62 : 0.72
 		});
 		const tile = new three.Mesh(tileGeo, tileMat);
 		tile.position.set(x, 0.22, z);
@@ -856,89 +769,100 @@
 		parent.add(tile);
 		roomFloorMeshes.set(spec.kode_ruang, tile);
 
-		// Partition walls facing corridor with an actual doorway opening
-		const wallMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.78 });
+		// Partition walls facing corridor with crisp top-cap cutaway trim & doorway opening
+		const wallMat = new three.MeshStandardMaterial({ color: pal.wallCut, roughness: 0.76 });
+		const capMat = new three.MeshStandardMaterial({
+			color: theme === 'dark' ? 0x1e293b : 0x64748b,
+			roughness: 0.45,
+			metalness: 0.2
+		});
 		const wallH = spec.furniture === 'auditorium' ? 1.55 : 1.18;
 		const doorGap = spec.furniture === 'auditorium' ? 2.2 : 1.55;
 
-		// Left/right dividers between neighboring rooms (skip solid full wall if door is on that side)
 		if (spec.door.side !== 'w') {
-			addWallSegment(parent, x - w / 2, z, 0.12, d, wallH * 0.9, wallMat);
+			addWallSegment(parent, x - w / 2, z, 0.12, d, wallH * 0.9, wallMat, capMat);
 		}
 		if (spec.door.side !== 'e') {
-			addWallSegment(parent, x + w / 2, z, 0.12, d, wallH * 0.9, wallMat);
+			addWallSegment(parent, x + w / 2, z, 0.12, d, wallH * 0.9, wallMat, capMat);
 		}
 
 		if (spec.door.side === 's') {
 			const leftSpan = Math.max(0.2, spec.door.x - doorGap / 2 - (x - w / 2));
 			const rightSpan = Math.max(0.2, x + w / 2 - (spec.door.x + doorGap / 2));
 			if (leftSpan > 0.25) {
-				addWallSegment(parent, x - w / 2 + leftSpan / 2, z + d / 2, leftSpan, 0.12, wallH, wallMat);
+				addWallSegment(parent, x - w / 2 + leftSpan / 2, z + d / 2, leftSpan, 0.12, wallH, wallMat, capMat);
 			}
 			if (rightSpan > 0.25) {
-				addWallSegment(parent, x + w / 2 - rightSpan / 2, z + d / 2, rightSpan, 0.12, wallH, wallMat);
+				addWallSegment(parent, x + w / 2 - rightSpan / 2, z + d / 2, rightSpan, 0.12, wallH, wallMat, capMat);
 			}
 		} else if (spec.door.side === 'n') {
 			const leftSpan = Math.max(0.2, spec.door.x - doorGap / 2 - (x - w / 2));
 			const rightSpan = Math.max(0.2, x + w / 2 - (spec.door.x + doorGap / 2));
 			if (leftSpan > 0.25) {
-				addWallSegment(parent, x - w / 2 + leftSpan / 2, z - d / 2, leftSpan, 0.12, wallH, wallMat);
+				addWallSegment(parent, x - w / 2 + leftSpan / 2, z - d / 2, leftSpan, 0.12, wallH, wallMat, capMat);
 			}
 			if (rightSpan > 0.25) {
-				addWallSegment(parent, x + w / 2 - rightSpan / 2, z - d / 2, rightSpan, 0.12, wallH, wallMat);
+				addWallSegment(parent, x + w / 2 - rightSpan / 2, z - d / 2, rightSpan, 0.12, wallH, wallMat, capMat);
 			}
 		} else if (spec.door.side === 'w') {
 			const topSpan = Math.max(0.2, spec.door.z - doorGap / 2 - (z - d / 2));
 			const botSpan = Math.max(0.2, z + d / 2 - (spec.door.z + doorGap / 2));
 			if (topSpan > 0.25) {
-				addWallSegment(parent, x - w / 2, z - d / 2 + topSpan / 2, 0.12, topSpan, wallH, wallMat);
+				addWallSegment(parent, x - w / 2, z - d / 2 + topSpan / 2, 0.12, topSpan, wallH, wallMat, capMat);
 			}
 			if (botSpan > 0.25) {
-				addWallSegment(parent, x - w / 2, z + d / 2 - botSpan / 2, 0.12, botSpan, wallH, wallMat);
+				addWallSegment(parent, x - w / 2, z + d / 2 - botSpan / 2, 0.12, botSpan, wallH, wallMat, capMat);
 			}
 		} else if (spec.door.side === 'e') {
 			const topSpan = Math.max(0.2, spec.door.z - doorGap / 2 - (z - d / 2));
 			const botSpan = Math.max(0.2, z + d / 2 - (spec.door.z + doorGap / 2));
 			if (topSpan > 0.25) {
-				addWallSegment(parent, x + w / 2, z - d / 2 + topSpan / 2, 0.12, topSpan, wallH, wallMat);
+				addWallSegment(parent, x + w / 2, z - d / 2 + topSpan / 2, 0.12, topSpan, wallH, wallMat, capMat);
 			}
 			if (botSpan > 0.25) {
-				addWallSegment(parent, x + w / 2, z + d / 2 - botSpan / 2, 0.12, botSpan, wallH, wallMat);
+				addWallSegment(parent, x + w / 2, z + d / 2 - botSpan / 2, 0.12, botSpan, wallH, wallMat, capMat);
 			}
 		}
 
-		buildRoomInterior(three, parent, spec, pal, roomsByCode.get(spec.kode_ruang)?.fasilitas);
+		addDoorwayTrim(parent, spec, doorGap, wallH, roomMats, theme);
+		buildRoomInterior(three, parent, spec, pal, roomsByCode.get(spec.kode_ruang)?.fasilitas, roomMats);
 	}
 
 	function updateRoomHighlights(): void {
 		if (!three) return;
-		const pal = paletteForTheme(docTheme());
+		const theme = docTheme();
+		const pal = paletteForTheme(theme);
 		if (a11yGroup) a11yGroup.visible = accessibilityMode;
 
 		for (const [kode, mesh] of roomFloorMeshes.entries()) {
 			const dbRoom = roomsByCode.get(kode);
 			const spec = A10_SPEC_BY_CODE.get(kode);
 			const isSelected = Boolean(dbRoom && selectedRoomId === dbRoom.id_ruang);
+			const isHovered = hoveredRoomCode === kode;
 			const isBusy = dbRoom?.status_ruang === 'dipakai';
 			const isA11y = accessibilityMode && (dbRoom?.ramah_difabel ?? spec?.ramah_difabel);
 
 			const mat = mesh.material as THREE.MeshStandardMaterial;
+			const baseOpen = theme === 'dark' ? 0x62758f : pal.openFloor;
+			const baseBusy = theme === 'dark' ? 0xa4622b : pal.busyFloor;
+			const baseSelected = theme === 'dark' ? 0x3b82f6 : pal.selectedFloor;
+
 			if (isSelected) {
-				mat.color.setHex(pal.selectedFloor);
+				mat.color.setHex(baseSelected);
 				mat.emissive.setHex(0xb54010);
-				mat.emissiveIntensity = 0.22;
+				mat.emissiveIntensity = 0.24;
 			} else if (isA11y) {
 				mat.color.setHex(pal.a11yGlow);
 				mat.emissive.setHex(pal.a11yGlow);
-				mat.emissiveIntensity = 0.16;
+				mat.emissiveIntensity = isHovered ? 0.28 : 0.16;
 			} else if (isBusy) {
-				mat.color.setHex(pal.busyFloor);
-				mat.emissive.setHex(0x000000);
-				mat.emissiveIntensity = 0;
+				mat.color.setHex(baseBusy);
+				mat.emissive.setHex(isHovered ? 0xf59e0b : 0x000000);
+				mat.emissiveIntensity = isHovered ? 0.14 : 0;
 			} else {
-				mat.color.setHex(pal.openFloor);
-				mat.emissive.setHex(0x000000);
-				mat.emissiveIntensity = 0;
+				mat.color.setHex(baseOpen);
+				mat.emissive.setHex(isHovered ? 0x38bdf8 : 0x000000);
+				mat.emissiveIntensity = isHovered ? 0.16 : 0;
 			}
 		}
 	}
@@ -1021,7 +945,7 @@
 			return;
 		}
 		targetLook = { x: insetRightPx > 0 ? 3.4 : heroMode ? 0.0 : 0.4, y: heroMode ? 0.2 : 0.4, z: heroMode ? 0.0 : 0.3 };
-		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : heroMode ? 40.5 : 31;
+		targetRadius = compact ? 33 : insetRightPx > 0 ? 38.5 : heroMode ? 43.2 : 32.5;
 		targetPolar = heroMode ? 0.88 : 0.84;
 	}
 
@@ -1084,6 +1008,10 @@
 		}
 		waypoints.push({ x: tx, z: tz });
 		avatarWaypoints = waypoints;
+		if (walkTargetRing) {
+			walkTargetRing.position.set(tx, 0.275, tz);
+			walkTargetRing.visible = true;
+		}
 	}
 
 	export function focusOnRoomCode(kode: string, moveCamera = false): void {
@@ -1191,6 +1119,14 @@
 				if (!reducedMotion) {
 					const pulse = 1 + Math.sin(now * 0.004) * 0.1;
 					playerBeacon.scale.set(pulse, 1, pulse);
+				}
+			}
+			if (walkTargetRing) {
+				if (avatarWaypoints.length > 0) {
+					const ringPulse = 1 + Math.sin(now * 0.008) * 0.14;
+					walkTargetRing.scale.set(ringPulse, 1, ringPulse);
+				} else {
+					walkTargetRing.visible = false;
 				}
 			}
 		}
@@ -1336,14 +1272,17 @@
 
 	function handlePointerMove(event: PointerEvent): void {
 		if (!dragging) {
-			if (heroMode && containerEl && camera && raycaster && pointerVec) {
+			if (containerEl && camera && raycaster && pointerVec) {
 				const rect = containerEl.getBoundingClientRect();
 				pointerVec.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
 				pointerVec.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 				raycaster.setFromCamera(pointerVec, camera);
 				const hits = raycaster.intersectObjects(Array.from(roomFloorMeshes.values()), false);
 				const hitCode = hits.length > 0 ? ((hits[0].object.userData?.roomCode as string) ?? null) : null;
-				if (hitCode !== hoveredRoomCode) hoveredRoomCode = hitCode;
+				if (hitCode !== hoveredRoomCode) {
+					hoveredRoomCode = hitCode;
+					updateRoomHighlights();
+				}
 			}
 			return;
 		}
@@ -1469,8 +1408,14 @@
 	}
 
 	function disposeMat(mat: THREE.Material): void {
-		const m = mat as THREE.Material & { map?: THREE.Texture | null };
-		m.map?.dispose();
+		const m = mat as THREE.Material & {
+			map?: THREE.Texture | null;
+			bumpMap?: THREE.Texture | null;
+			emissiveMap?: THREE.Texture | null;
+		};
+		if (m.map && !m.map.userData?.shared) m.map.dispose();
+		if (m.bumpMap && !m.bumpMap.userData?.shared) m.bumpMap.dispose();
+		if (m.emissiveMap && !m.emissiveMap.userData?.shared) m.emissiveMap.dispose();
 		mat.dispose();
 	}
 </script>
@@ -1479,6 +1424,7 @@
 	class="diorama-stage"
 	class:is-compact={compact}
 	class:is-hero={heroMode}
+	class:is-hovering-room={Boolean(hoveredRoomCode)}
 	bind:this={containerEl}
 	role="region"
 	aria-label={`Diorama 3D Gedung A10 Lantai ${activeFloor}. Seret untuk memutar, klik ruangan untuk berjalan dan memilih ruang.`}
@@ -1568,7 +1514,7 @@
 	{#if !compact && !heroMode}
 		<div
 			class="diorama-controls"
-			style:--controls-right={insetRightPx > 0 ? `${insetRightPx + 16}px` : '14px'}
+			style:--controls-right={insetRightPx > 0 ? `${insetRightPx + 16}px` : '248px'}
 		>
 			<div class="cam-pills" role="group" aria-label="Mode kamera diorama 3D">
 				<button
@@ -1679,6 +1625,10 @@
 		cursor: grabbing;
 	}
 
+	.diorama-stage.is-hovering-room:not(:active) {
+		cursor: pointer;
+	}
+
 	.diorama-stage.is-compact {
 		min-height: 360px;
 		height: 380px;
@@ -1733,8 +1683,8 @@
 		pointer-events: none;
 		display: inline-flex;
 		align-items: center;
-		gap: 5px;
-		padding: 3px 7px;
+		gap: 4px;
+		padding: 2px 6px;
 		border-radius: var(--radius-xs);
 		border: 1.5px solid var(--border-strong);
 		background: var(--bg-surface);

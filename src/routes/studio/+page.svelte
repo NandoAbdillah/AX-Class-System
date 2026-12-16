@@ -405,7 +405,7 @@
 						</button>
 					{:else}
 						<span>
-							Koridor Lantai {activeFloor === 'auditorium' ? '4' : activeFloor} ·
+							{activeFloor === 'auditorium' ? 'Area Auditorium (Lt. 4)' : `Koridor Lantai ${activeFloor}`} ·
 							<kbd class="font-mono">WASD</kbd> atau klik ruangan
 						</span>
 					{/if}

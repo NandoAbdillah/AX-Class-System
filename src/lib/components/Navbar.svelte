@@ -331,8 +331,8 @@
 		position: sticky;
 		top: 0;
 		z-index: 60;
-		background-color: color-mix(in srgb, var(--bg-canvas) 92%, transparent);
-		border-bottom: 1px solid color-mix(in srgb, var(--border-subtle) 65%, transparent);
+		background-color: var(--bg-canvas);
+		border-bottom: 1px solid var(--border-subtle);
 	}
 
 	.header-hud-frame {
