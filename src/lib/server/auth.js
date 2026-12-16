@@ -55,6 +55,7 @@ export async function ambilUserDariSesi(id_sesi) {
 		JOIN pengguna u ON u.id_pengguna = s.id_pengguna
 		WHERE s.id_sesi = ${id_sesi}
 		  AND s.berlaku_sampai > now()
+		  AND COALESCE(u.is_banned, FALSE) = FALSE
 		LIMIT 1
 	`;
 

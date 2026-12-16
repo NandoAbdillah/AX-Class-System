@@ -100,6 +100,10 @@ export async function GET({ url, cookies }) {
 			});
 		}
 
+		if (user.is_banned) {
+			throw redirect(302, '/login?error=account_banned');
+		}
+
 		const { id_sesi, berlaku_sampai } = await buatSesiLogin(user.id_pengguna);
 		cookies.set(COOKIE_SESI, id_sesi, {
 			path: '/',

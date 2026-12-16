@@ -175,7 +175,7 @@ export async function findExistingGoogleUser({ googleId, email }) {
 	const cleanEmail = email.trim().toLowerCase();
 
 	const [byGoogleId] = await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi, google_id
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi, google_id, COALESCE(is_banned, FALSE) AS is_banned
 		FROM pengguna
 		WHERE google_id = ${googleId}
 		LIMIT 1
@@ -183,7 +183,7 @@ export async function findExistingGoogleUser({ googleId, email }) {
 	if (byGoogleId) return byGoogleId;
 
 	const [byEmail] = await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi, google_id
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi, google_id, COALESCE(is_banned, FALSE) AS is_banned
 		FROM pengguna
 		WHERE lower(email) = lower(${cleanEmail})
 		LIMIT 1
@@ -246,7 +246,9 @@ export function mapGoogleError(code) {
 		case 'cancelled':
 			return 'Masuk dengan Google dibatalkan.';
 		case 'not_configured':
-			return 'Login Google belum dikonfigurasi pada server (.env).';
+			return 'Login Google belum dikonfigurasi pada server.';
+		case 'account_banned':
+			return 'Akun Anda sedang diblokir oleh Superadmin.';
 		case 'invalid_state':
 			return 'Sesi autentikasi Google kedaluwarsa atau tidak valid. Silakan coba lagi.';
 		case 'domain_not_allowed':

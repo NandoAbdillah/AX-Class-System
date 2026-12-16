@@ -17,6 +17,26 @@
 	let searchUser = $state('');
 	let roleFilter = $state('semua');
 	let floorFilter = $state('semua');
+	let roomSearch = $state('');
+	let roomTypeFilter = $state('semua');
+	let krsAngkatanFilter = $state('semua');
+	let krsHariFilter = $state('semua');
+	let krsSearch = $state('');
+
+	let krsEditId = $state<number | null>(null);
+	let krsKode = $state('');
+	let krsNamaMatkul = $state('');
+	let krsNamaKelas = $state('');
+	let krsAngkatan = $state('2025');
+	let krsSemester = $state('2026/2027-Ganjil');
+	let krsProdi = $state('Teknik Informatika');
+	let krsSks = $state('3');
+	let krsRuangId = $state('');
+	let krsHari = $state('1');
+	let krsJamMulai = $state('08:00');
+	let krsJamSelesai = $state('10:30');
+	let krsDosenId = $state('');
+	let krsAktif = $state(true);
 
 	const superadmin = $derived(isSuperadmin(data.user.peran));
 	const facilityAdmin = $derived(isFacilityAdminRole(data.user.peran));
@@ -27,6 +47,7 @@
 			return [
 				{ id: 'pengguna', label: 'Semua Pengguna & Role' },
 				{ id: 'ruang', label: 'Manajemen Ruang' },
+				{ id: 'krs', label: 'Jadwal Universal (KRS)' },
 				{ id: 'jadwal', label: 'Persetujuan Jadwal' },
 				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas' },
 				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas' }
@@ -143,9 +164,93 @@
 	});
 
 	const filteredRooms = $derived.by(() => {
-		if (floorFilter === 'semua') return data.allRooms;
-		return data.allRooms.filter((r) => String(r.lantai) === floorFilter);
+		const q = roomSearch.trim().toLowerCase();
+		return data.allRooms.filter((r) => {
+			if (floorFilter !== 'semua' && String(r.lantai) !== floorFilter) return false;
+			if (roomTypeFilter !== 'semua' && r.tipe_ruang !== roomTypeFilter) return false;
+			if (!q) return true;
+			const fasText = (r.fasilitas ?? []).join(' ').toLowerCase();
+			return (
+				r.kode_ruang.toLowerCase().includes(q) ||
+				r.nama_ruang.toLowerCase().includes(q) ||
+				fasText.includes(q) ||
+				(r.keterangan_khusus ?? '').toLowerCase().includes(q)
+			);
+		});
 	});
+
+	const filteredKrsSchedules = $derived.by(() => {
+		const q = krsSearch.trim().toLowerCase();
+		return (data.universalSchedules ?? []).filter((item) => {
+			if (krsAngkatanFilter !== 'semua' && String(item.angkatan) !== krsAngkatanFilter) {
+				return false;
+			}
+			if (krsHariFilter !== 'semua' && String(item.hari_jadwal) !== krsHariFilter) {
+				return false;
+			}
+			if (!q) return true;
+			return (
+				item.kode_matkul.toLowerCase().includes(q) ||
+				item.nama_matkul.toLowerCase().includes(q) ||
+				item.nama_kelas.toLowerCase().includes(q) ||
+				(item.kode_ruang ?? '').toLowerCase().includes(q) ||
+				(item.nama_dosen ?? '').toLowerCase().includes(q) ||
+				item.prodi.toLowerCase().includes(q)
+			);
+		});
+	});
+
+	const krsDosenOptions = $derived(
+		data.allUsers.filter((u) => u.peran === 'dosen' || u.peran === 'superadmin')
+	);
+
+	const krsRoomOptions = $derived(
+		data.allRooms.filter(
+			(r) => r.aktif && r.tipe_ruang !== 'dosen' && r.tipe_ruang !== 'fasilitas'
+		)
+	);
+
+	const HARI_LABELS: Record<number, string> = {
+		1: 'Senin',
+		2: 'Selasa',
+		3: 'Rabu',
+		4: 'Kamis',
+		5: 'Jumat',
+		6: 'Sabtu'
+	};
+
+	function formatHari(hari: number | null) {
+		if (!hari) return '-';
+		return HARI_LABELS[hari] ?? `Hari ${hari}`;
+	}
+
+	function startEditKrs(row: Record<string, any>) {
+		krsEditId = Number(row.id_kelas);
+		krsKode = String(row.kode_matkul ?? '');
+		krsNamaMatkul = String(row.nama_matkul ?? '');
+		krsNamaKelas = String(row.nama_kelas ?? '');
+		krsAngkatan = String(row.angkatan ?? '2025');
+		krsSemester = String(row.semester ?? '2026/2027-Ganjil');
+		krsProdi = String(row.prodi ?? 'Teknik Informatika');
+		krsSks = String(row.sks ?? '3');
+		krsRuangId = row.id_ruang_tetap ? String(row.id_ruang_tetap) : '';
+		krsHari = row.hari_jadwal ? String(row.hari_jadwal) : '1';
+		krsJamMulai = String(row.jam_mulai ?? '08:00');
+		krsJamSelesai = String(row.jam_selesai ?? '10:30');
+		krsDosenId = row.id_dosen ? String(row.id_dosen) : '';
+		krsAktif = Boolean(row.aktif);
+	}
+
+	function resetKrsForm() {
+		krsEditId = null;
+		krsKode = '';
+		krsNamaMatkul = '';
+		krsNamaKelas = '';
+		krsSks = '3';
+		krsRuangId = '';
+		krsDosenId = '';
+		krsAktif = true;
+	}
 
 	function formatWaktu(isoString: string) {
 		try {
@@ -264,19 +369,30 @@
 				<table class="data-table">
 					<thead>
 						<tr>
-							<th>Nama &amp; Identitas</th>
+							<th>Nama &amp; Status</th>
 							<th>Email</th>
 							<th>Prodi</th>
 							<th>Role Saat Ini</th>
 							<th>Ubah Role</th>
+							<th>Tindakan Akun</th>
 						</tr>
 					</thead>
 					<tbody>
 						{#each filteredUsers as u (u.id_pengguna)}
-							<tr>
+							{@const isSelfOrSuper =
+								u.id_pengguna === data.user.id_pengguna || u.peran === 'superadmin'}
+							<tr class:row-banned={u.is_banned}>
 								<td>
-									<strong>{u.nama_lengkap}</strong>
+									<div class="user-name-line">
+										<strong>{u.nama_lengkap}</strong>
+										{#if u.is_banned}
+											<span class="pill pill--dibatalkan">Banned</span>
+										{/if}
+									</div>
 									<div class="sub-mono font-mono">{u.xp} XP</div>
+									{#if u.is_banned && u.alasan_banned}
+										<div class="ban-reason">{u.alasan_banned}</div>
+									{/if}
 								</td>
 								<td class="font-mono">{u.email}</td>
 								<td>{u.prodi || '-'}</td>
@@ -296,6 +412,48 @@
 										<button type="submit" class="btn btn-outline btn-sm">Simpan</button>
 									</form>
 								</td>
+								<td>
+									{#if isSelfOrSuper}
+										<span class="sub-mono">Terlindungi</span>
+									{:else}
+										<div class="user-ops">
+											<form method="POST" action="?/toggleBanUser" class="inline-form" use:enhance>
+												<input type="hidden" name="id_pengguna" value={u.id_pengguna} />
+												<input type="hidden" name="is_banned" value={u.is_banned ? 'false' : 'true'} />
+												{#if !u.is_banned}
+													<input
+														type="text"
+														name="alasan_banned"
+														class="reason-input"
+														placeholder="Alasan ban (opsional)"
+														maxlength="180"
+														aria-label={`Alasan blokir ${u.nama_lengkap}`}
+													/>
+												{/if}
+												<button
+													type="submit"
+													class={u.is_banned ? 'btn btn-outline btn-sm' : 'btn btn-danger btn-sm'}
+												>
+													{u.is_banned ? 'Buka Ban' : 'Ban'}
+												</button>
+											</form>
+											<form method="POST" action="?/deleteUser" use:enhance>
+												<input type="hidden" name="id_pengguna" value={u.id_pengguna} />
+												<button
+													type="submit"
+													class="btn btn-danger btn-sm"
+													onclick={(e) => {
+														if (!confirm(`Hapus permanen akun ${u.nama_lengkap}?`)) {
+															e.preventDefault();
+														}
+													}}
+												>
+													Hapus
+												</button>
+											</form>
+										</div>
+									{/if}
+								</td>
 							</tr>
 						{/each}
 					</tbody>
@@ -306,9 +464,15 @@
 		<section class="panel-card" aria-labelledby="rooms-heading">
 			<div class="panel-head">
 				<div>
-					<h2 id="rooms-heading">Konfigurasi Ruang Gedung A10 ({filteredRooms.length})</h2>
+					<h2 id="rooms-heading">Manajemen Ruang &amp; Fasilitas Gedung A10 ({filteredRooms.length})</h2>
 				</div>
 				<div class="toolbar">
+					<input
+						type="search"
+						placeholder="Cari kode, nama, fasilitas, catatan..."
+						bind:value={roomSearch}
+						aria-label="Cari ruangan"
+					/>
 					<select bind:value={floorFilter} aria-label="Filter lantai">
 						<option value="semua">Semua Lantai</option>
 						<option value="1">Lantai 1</option>
@@ -316,41 +480,410 @@
 						<option value="3">Lantai 3</option>
 						<option value="4">Lantai 4</option>
 					</select>
+					<select bind:value={roomTypeFilter} aria-label="Filter tipe ruang">
+						<option value="semua">Semua Tipe</option>
+						<option value="kelas">Kelas</option>
+						<option value="lab">Lab</option>
+						<option value="auditorium">Auditorium</option>
+						<option value="dosen">Ruang Dosen</option>
+						<option value="fasilitas">Fasilitas / Kantor</option>
+					</select>
 				</div>
 			</div>
 
 			<div class="room-grid">
 				{#each filteredRooms as room (room.id_ruang)}
-					<form method="POST" action="?/updateRoomConfig" class="room-config-card" use:enhance>
-						<input type="hidden" name="id_ruang" value={room.id_ruang} />
+					<article class="room-config-card">
 						<div class="room-top">
 							<span class="code-tag font-mono">{room.kode_ruang}</span>
-							<span class="pill">{room.tipe_ruang} · Lt {room.lantai}</span>
+							<div class="item-badges">
+								<span class="pill">{room.tipe_ruang} · Lt {room.lantai}</span>
+								<span class="pill" class:pill--disetujui={room.aktif} class:pill--dibatalkan={!room.aktif}>
+									{room.aktif ? 'Aktif' : 'Nonaktif'}
+								</span>
+							</div>
 						</div>
+
 						<h3>{room.nama_ruang}</h3>
 
-						<div class="room-fields">
-							<label>
-								<span>Kapasitas</span>
-								<input type="number" name="kapasitas" min="1" max="1000" value={room.kapasitas} required />
-							</label>
-							<label>
-								<span>Tarif Sewa (Rp)</span>
-								<input type="number" name="tarif_sewa" min="0" step="25000" value={room.tarif_sewa} required />
-							</label>
+						<p class="item-meta">
+							Kapasitas <strong>{room.kapasitas} kursi</strong> · Tarif <strong>{formatRupiah(room.tarif_sewa)}</strong>
+							{#if room.ramah_difabel}
+								· Ramah Kursi Roda
+							{/if}
+						</p>
+
+						<div class="fac-chip-list" aria-label={`Fasilitas ${room.kode_ruang}`}>
+							{#if (room.fasilitas ?? []).length === 0}
+								<span class="sub-mono">Belum ada data fasilitas tercatat.</span>
+							{:else}
+								{#each room.fasilitas as fas (fas)}
+									<span class="fac-chip">{fas}</span>
+								{/each}
+							{/if}
 						</div>
 
-						<div class="room-footer">
-							<label class="check-row">
-								<input type="checkbox" name="aktif" checked={room.aktif} />
-								<span>Ruang Aktif</span>
-							</label>
-							<button type="submit" class="btn btn-primary btn-sm">Simpan</button>
-						</div>
-					</form>
+						{#if room.keterangan_khusus}
+							<div class="room-note-box">
+								<strong>Keterangan Khusus:</strong>
+								<span>{room.keterangan_khusus}</span>
+							</div>
+						{/if}
+
+						<details class="room-edit-details">
+							<summary class="edit-summary">Edit Detail, Fasilitas &amp; Keterangan</summary>
+							<form method="POST" action="?/updateRoomConfig" class="room-edit-form" use:enhance>
+								<input type="hidden" name="id_ruang" value={room.id_ruang} />
+
+								<label>
+									<span>Nama Ruang</span>
+									<input type="text" name="nama_ruang" value={room.nama_ruang} maxlength="100" required />
+								</label>
+
+								<div class="room-fields">
+									<label>
+										<span>Lantai</span>
+										<select name="lantai" value={String(room.lantai)}>
+											<option value="1">Lantai 1</option>
+											<option value="2">Lantai 2</option>
+											<option value="3">Lantai 3</option>
+											<option value="4">Lantai 4</option>
+										</select>
+									</label>
+									<label>
+										<span>Tipe Ruang</span>
+										<select name="tipe_ruang" value={room.tipe_ruang}>
+											<option value="kelas">Kelas</option>
+											<option value="lab">Lab</option>
+											<option value="auditorium">Auditorium</option>
+											<option value="dosen">Ruang Dosen</option>
+											<option value="fasilitas">Fasilitas / Kantor</option>
+										</select>
+									</label>
+								</div>
+
+								<div class="room-fields">
+									<label>
+										<span>Kapasitas</span>
+										<input type="number" name="kapasitas" min="1" max="1000" value={room.kapasitas} required />
+									</label>
+									<label>
+										<span>Tarif Sewa (Rp)</span>
+										<input type="number" name="tarif_sewa" min="0" step="25000" value={room.tarif_sewa} required />
+									</label>
+								</div>
+
+								<label>
+									<span>Fasilitas (pisahkan dengan koma)</span>
+									<input
+										type="text"
+										name="fasilitas"
+										value={(room.fasilitas ?? []).join(', ')}
+										placeholder="Proyektor, AC, Whiteboard"
+									/>
+								</label>
+
+								<label>
+									<span>Keterangan Khusus</span>
+									<textarea
+										name="keterangan_khusus"
+										rows="2"
+										maxlength="300"
+										placeholder="Contoh: Khusus praktikum jaringan, kunci diambil di TU"
+									>{room.keterangan_khusus ?? ''}</textarea>
+								</label>
+
+								<div class="room-checks">
+									<label class="check-row">
+										<input type="checkbox" name="ramah_difabel" checked={room.ramah_difabel} />
+										<span>Ramah Difabel</span>
+									</label>
+									<label class="check-row">
+										<input type="checkbox" name="aktif" checked={room.aktif} />
+										<span>Ruang Aktif</span>
+									</label>
+								</div>
+
+								<button type="submit" class="btn btn-primary btn-sm">Simpan Perubahan Ruang</button>
+							</form>
+						</details>
+					</article>
 				{/each}
 			</div>
 		</section>
+	{:else if activeTab === 'krs' && superadmin}
+		<div class="krs-layout">
+			<section class="panel-card" aria-labelledby="krs-form-heading">
+				<div class="panel-head">
+					<h2 id="krs-form-heading">
+						{krsEditId ? 'Edit Jadwal Universal (KRS)' : 'Input Jadwal Universal (KRS)'}
+					</h2>
+					{#if krsEditId}
+						<button type="button" class="btn btn-outline btn-sm" onclick={resetKrsForm}>
+							Batal Edit
+						</button>
+					{/if}
+				</div>
+
+				<form
+					method="POST"
+					action="?/saveUniversalSchedule"
+					class="krs-form"
+					use:enhance={() => {
+						return async ({ result, update }) => {
+							await update();
+							if (result.type === 'success') {
+								resetKrsForm();
+							}
+						};
+					}}
+				>
+					{#if krsEditId}
+						<input type="hidden" name="id_kelas" value={krsEditId} />
+					{/if}
+
+					<div class="krs-grid-fields">
+						<label>
+							<span>Angkatan Mahasiswa</span>
+							<select name="angkatan" bind:value={krsAngkatan} required>
+								<option value="2023">Angkatan 2023</option>
+								<option value="2024">Angkatan 2024</option>
+								<option value="2025">Angkatan 2025</option>
+								<option value="2026">Angkatan 2026</option>
+							</select>
+						</label>
+
+						<label>
+							<span>Semester Akademik</span>
+							<input
+								type="text"
+								name="semester"
+								bind:value={krsSemester}
+								placeholder="2026/2027-Ganjil"
+								required
+							/>
+						</label>
+
+						<label>
+							<span>Program Studi</span>
+							<select name="prodi" bind:value={krsProdi} required>
+								<option value="Teknik Informatika">S1 Teknik Informatika</option>
+								<option value="Pendidikan Teknologi Informasi">S1 Pendidikan Teknologi Informasi</option>
+								<option value="Sistem Informasi">S1 Sistem Informasi</option>
+								<option value="Sains Data">S1 Sains Data</option>
+								<option value="Manajemen Informatika">D4 Manajemen Informatika</option>
+							</select>
+						</label>
+
+						<label>
+							<span>Kode Mata Kuliah</span>
+							<input
+								type="text"
+								name="kode_matkul"
+								bind:value={krsKode}
+								placeholder="Contoh: IF204"
+								maxlength="24"
+								required
+							/>
+						</label>
+
+						<label>
+							<span>Nama Mata Kuliah</span>
+							<input
+								type="text"
+								name="nama_matkul"
+								bind:value={krsNamaMatkul}
+								placeholder="Contoh: Pemrograman Berbasis Platform"
+								maxlength="120"
+								required
+							/>
+						</label>
+
+						<label>
+							<span>Nama Kelas</span>
+							<input
+								type="text"
+								name="nama_kelas"
+								bind:value={krsNamaKelas}
+								placeholder="Contoh: TI 2024 A"
+								maxlength="60"
+								required
+							/>
+						</label>
+
+						<label>
+							<span>SKS</span>
+							<input type="number" name="sks" min="1" max="6" bind:value={krsSks} required />
+						</label>
+
+						<label>
+							<span>Hari Kuliah</span>
+							<select name="hari_jadwal" bind:value={krsHari} required>
+								<option value="1">Senin</option>
+								<option value="2">Selasa</option>
+								<option value="3">Rabu</option>
+								<option value="4">Kamis</option>
+								<option value="5">Jumat</option>
+								<option value="6">Sabtu</option>
+							</select>
+						</label>
+
+						<label>
+							<span>Jam Mulai</span>
+							<input type="time" name="jam_mulai" bind:value={krsJamMulai} required />
+						</label>
+
+						<label>
+							<span>Jam Selesai</span>
+							<input type="time" name="jam_selesai" bind:value={krsJamSelesai} required />
+						</label>
+
+						<label>
+							<span>Ruang Tetap</span>
+							<select name="id_ruang_tetap" bind:value={krsRuangId}>
+								<option value="">Belum ditetapkan</option>
+								{#each krsRoomOptions as r (r.id_ruang)}
+									<option value={String(r.id_ruang)}>
+										{r.kode_ruang} · {r.nama_ruang} ({r.kapasitas} kursi)
+									</option>
+								{/each}
+							</select>
+						</label>
+
+						<label>
+							<span>Dosen Pengampu</span>
+							<select name="id_dosen" bind:value={krsDosenId}>
+								<option value="">Belum ditetapkan</option>
+								{#each krsDosenOptions as d (d.id_pengguna)}
+									<option value={String(d.id_pengguna)}>{d.nama_lengkap}</option>
+								{/each}
+							</select>
+						</label>
+					</div>
+
+					<div class="room-footer">
+						<label class="check-row">
+							<input type="checkbox" name="aktif" bind:checked={krsAktif} />
+							<span>Jadwal Aktif di KRS Semester Ini</span>
+						</label>
+						<button type="submit" class="btn btn-primary">
+							{krsEditId ? 'Simpan Perubahan Jadwal' : 'Tetapkan Jadwal KRS'}
+						</button>
+					</div>
+				</form>
+			</section>
+
+			<section class="panel-card" aria-labelledby="krs-list-heading">
+				<div class="panel-head">
+					<div>
+						<h2 id="krs-list-heading">Daftar Jadwal Universal Universitas ({filteredKrsSchedules.length})</h2>
+					</div>
+					<div class="toolbar">
+						<input
+							type="search"
+							placeholder="Cari matkul, kelas, ruang, dosen..."
+							bind:value={krsSearch}
+							aria-label="Cari jadwal KRS"
+						/>
+						<select bind:value={krsHariFilter} aria-label="Filter hari kuliah">
+							<option value="semua">Semua Hari</option>
+							<option value="1">Senin</option>
+							<option value="2">Selasa</option>
+							<option value="3">Rabu</option>
+							<option value="4">Kamis</option>
+							<option value="5">Jumat</option>
+							<option value="6">Sabtu</option>
+						</select>
+					</div>
+				</div>
+
+				<div class="cohort-pills" role="group" aria-label="Filter angkatan mahasiswa">
+					{#each [
+						{ id: 'semua', label: `Semua (${(data.universalSchedules ?? []).length})` },
+						{ id: '2023', label: `Angkatan 2023 (${(data.universalSchedules ?? []).filter((s) => String(s.angkatan) === '2023').length})` },
+						{ id: '2024', label: `Angkatan 2024 (${(data.universalSchedules ?? []).filter((s) => String(s.angkatan) === '2024').length})` },
+						{ id: '2025', label: `Angkatan 2025 (${(data.universalSchedules ?? []).filter((s) => String(s.angkatan) === '2025').length})` },
+						{ id: '2026', label: `Angkatan 2026 (${(data.universalSchedules ?? []).filter((s) => String(s.angkatan) === '2026').length})` }
+					] as cohort (cohort.id)}
+						<button
+							type="button"
+							class="tab-btn"
+							class:tab-btn--active={krsAngkatanFilter === cohort.id}
+							onclick={() => (krsAngkatanFilter = cohort.id)}
+						>
+							{cohort.label}
+						</button>
+					{/each}
+				</div>
+
+				{#if filteredKrsSchedules.length === 0}
+					<p class="empty-note">Belum ada jadwal KRS yang sesuai filter angkatan ini.</p>
+				{:else}
+					<div class="table-scroll">
+						<table class="data-table">
+							<thead>
+								<tr>
+									<th>Angkatan</th>
+									<th>Mata Kuliah</th>
+									<th>Kelas &amp; Prodi</th>
+									<th>Hari &amp; Jam</th>
+									<th>Ruang</th>
+									<th>Dosen Pengampu</th>
+									<th>Aksi</th>
+								</tr>
+							</thead>
+							<tbody>
+								{#each filteredKrsSchedules as item (item.id_kelas)}
+									<tr>
+										<td>
+											<span class="pill pill--pj">{item.angkatan}</span>
+										</td>
+										<td>
+											<div class="user-name-line">
+												<span class="code-tag font-mono">{item.kode_matkul}</span>
+												<strong>{item.nama_matkul}</strong>
+											</div>
+											<div class="sub-mono font-mono">{item.sks} SKS · {item.semester}</div>
+										</td>
+										<td>
+											<strong>{item.nama_kelas}</strong>
+											<div class="sub-mono">{item.prodi}</div>
+										</td>
+										<td class="font-mono">
+											<div>{formatHari(item.hari_jadwal)}</div>
+											<div class="sub-mono">{item.jam_mulai ?? '-'} - {item.jam_selesai ?? '-'}</div>
+										</td>
+										<td>
+											{#if item.kode_ruang}
+												<span class="code-tag font-mono">{item.kode_ruang}</span>
+											{:else}
+												<span class="sub-mono">Belum diatur</span>
+											{/if}
+										</td>
+										<td>{item.nama_dosen || 'Belum diatur'}</td>
+										<td>
+											<div class="user-ops">
+												<button
+													type="button"
+													class="btn btn-outline btn-sm"
+													onclick={() => startEditKrs(item)}
+												>
+													Edit
+												</button>
+												<form method="POST" action="?/deleteUniversalSchedule" use:enhance>
+													<input type="hidden" name="id_kelas" value={item.id_kelas} />
+													<button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+												</form>
+											</div>
+										</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+				{/if}
+			</section>
+		</div>
 	{:else if activeTab === 'jadwal'}
 		<section class="panel-card" aria-labelledby="bookings-heading">
 			<div class="panel-head">
@@ -895,13 +1428,146 @@
 		gap: 0.55rem;
 	}
 
-	.room-fields label {
+	.room-fields label,
+	.room-edit-form label,
+	.krs-grid-fields label {
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
 		font-size: 0.78rem;
 		color: var(--text-muted);
 		min-width: 0;
+	}
+
+	.room-edit-form input,
+	.room-edit-form select,
+	.room-edit-form textarea,
+	.krs-grid-fields input,
+	.krs-grid-fields select,
+	.reason-input {
+		min-height: 44px;
+		padding: 0.48rem 0.7rem;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-surface);
+		color: var(--text-primary);
+		font-size: 0.88rem;
+		max-width: 100%;
+	}
+
+	.room-edit-form textarea {
+		min-height: 68px;
+		resize: vertical;
+	}
+
+	.row-banned {
+		background: color-mix(in srgb, var(--state-danger-bg) 42%, transparent);
+	}
+
+	.user-name-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+	}
+
+	.ban-reason {
+		margin-top: 0.2rem;
+		font-size: 0.78rem;
+		color: var(--state-danger);
+	}
+
+	.user-ops {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+	}
+
+	.reason-input {
+		width: 170px;
+	}
+
+	.fac-chip-list {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	.fac-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.16rem 0.5rem;
+		border-radius: var(--radius-xs);
+		background: var(--bg-surface);
+		border: 1px solid var(--border-subtle);
+		font-size: 0.75rem;
+		color: var(--text-secondary);
+	}
+
+	.room-note-box {
+		padding: 0.55rem 0.7rem;
+		border-radius: var(--radius-sm);
+		background: var(--state-busy-bg);
+		color: var(--state-busy);
+		font-size: 0.8rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+	}
+
+	.room-edit-details {
+		border-top: 1px solid var(--border-subtle);
+		padding-top: 0.55rem;
+	}
+
+	.edit-summary {
+		min-height: 44px;
+		display: flex;
+		align-items: center;
+		cursor: pointer;
+		font-weight: 600;
+		font-size: 0.84rem;
+		color: var(--brand-cobalt);
+	}
+
+	.room-edit-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+		padding-top: 0.55rem;
+	}
+
+	.room-checks {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.85rem;
+	}
+
+	.krs-layout {
+		display: flex;
+		flex-direction: column;
+		gap: 1.1rem;
+		min-width: 0;
+		max-width: 100%;
+	}
+
+	.krs-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+	}
+
+	.krs-grid-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+		gap: 0.75rem;
+	}
+
+	.cohort-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
 	}
 
 	.check-row {

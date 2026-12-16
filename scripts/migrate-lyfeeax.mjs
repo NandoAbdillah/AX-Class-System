@@ -21,14 +21,45 @@ async function migrate() {
 		ADD COLUMN IF NOT EXISTS ramah_difabel BOOLEAN NOT NULL DEFAULT FALSE,
 		ADD COLUMN IF NOT EXISTS tarif_sewa INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS posisi_x SMALLINT NOT NULL DEFAULT 1,
-		ADD COLUMN IF NOT EXISTS posisi_y SMALLINT NOT NULL DEFAULT 1
+		ADD COLUMN IF NOT EXISTS posisi_y SMALLINT NOT NULL DEFAULT 1,
+		ADD COLUMN IF NOT EXISTS keterangan_khusus TEXT NOT NULL DEFAULT ''
 	`;
 
 	await sql`
 		ALTER TABLE pengguna
 		ADD COLUMN IF NOT EXISTS xp INTEGER NOT NULL DEFAULT 0,
 		ADD COLUMN IF NOT EXISTS avatar_config JSONB,
-		ADD COLUMN IF NOT EXISTS google_id VARCHAR(64)
+		ADD COLUMN IF NOT EXISTS google_id VARCHAR(64),
+		ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE,
+		ADD COLUMN IF NOT EXISTS alasan_banned TEXT NOT NULL DEFAULT ''
+	`;
+
+	await sql`
+		ALTER TABLE kelas_matkul
+		ADD COLUMN IF NOT EXISTS angkatan SMALLINT NOT NULL DEFAULT 2025,
+		ADD COLUMN IF NOT EXISTS sks SMALLINT NOT NULL DEFAULT 3
+	`;
+
+	await sql`
+		ALTER TABLE kelas_matkul
+		ALTER COLUMN id_dosen DROP NOT NULL
+	`;
+
+	await sql`
+		ALTER TABLE kelas_matkul
+		DROP CONSTRAINT IF EXISTS kelas_matkul_id_dosen_fkey
+	`;
+
+	await sql`
+		ALTER TABLE kelas_matkul
+		ADD CONSTRAINT kelas_matkul_id_dosen_fkey
+		FOREIGN KEY (id_dosen) REFERENCES pengguna(id_pengguna) ON DELETE SET NULL
+	`;
+
+	await sql`
+		UPDATE kelas_matkul
+		SET angkatan = substring(nama_kelas from '(202[3-6])')::smallint
+		WHERE nama_kelas ~ '202[3-6]'
 	`;
 
 	await sql`

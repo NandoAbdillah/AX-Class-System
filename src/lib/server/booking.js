@@ -3,7 +3,8 @@ import { ALL_ROLES, canBookClass, isManagerRole } from '#lib/roles.js';
 
 export async function getDaftarRuang() {
 	return await sql`
-		SELECT id_ruang, gedung, kode_ruang, nama_ruang, lantai, kapasitas, fasilitas, tipe_ruang, tarif_sewa, aktif
+		SELECT id_ruang, gedung, kode_ruang, nama_ruang, lantai, kapasitas, fasilitas, tipe_ruang, tarif_sewa, aktif,
+		       COALESCE(keterangan_khusus, '') AS keterangan_khusus
 		FROM ruang
 		WHERE aktif = TRUE
 		ORDER BY kode_ruang ASC
@@ -185,7 +186,9 @@ export async function hapusPeminjaman(id_peminjaman) {
  */
 export async function cariPenggunaByEmail(email) {
 	const [row] = await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi, password_hash
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi, password_hash,
+		       COALESCE(is_banned, FALSE) AS is_banned,
+		       COALESCE(alasan_banned, '') AS alasan_banned
 		FROM pengguna
 		WHERE lower(email) = lower(${email})
 		LIMIT 1
@@ -241,7 +244,10 @@ export async function ubahPeranMahasiswaKePj({ id_pengguna, peran_baru }) {
 
 export async function getSemuaPengguna() {
 	return await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi, COALESCE(xp, 0) AS xp
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi,
+		       COALESCE(xp, 0) AS xp,
+		       COALESCE(is_banned, FALSE) AS is_banned,
+		       COALESCE(alasan_banned, '') AS alasan_banned
 		FROM pengguna
 		ORDER BY
 			CASE peran
@@ -278,18 +284,130 @@ export async function ubahPeranPenggunaSuperadmin({ id_pengguna, peran_baru, act
 	return row;
 }
 
+/**
+ * @param {{ id_pengguna: number, is_banned: boolean, alasan_banned?: string, actor_id: number }} input
+ */
+export async function ubahStatusBanPengguna({ id_pengguna, is_banned, alasan_banned = '', actor_id }) {
+	if (id_pengguna === actor_id) {
+		throw validationError('Anda tidak dapat memblokir akun Anda sendiri.');
+	}
+
+	const [target] = await sql`
+		SELECT id_pengguna, peran, nama_lengkap
+		FROM pengguna
+		WHERE id_pengguna = ${id_pengguna}
+		LIMIT 1
+	`;
+	if (!target) {
+		throw validationError('Akun pengguna tidak ditemukan.');
+	}
+	if (target.peran === 'superadmin') {
+		throw validationError('Akun Superadmin tidak dapat diblokir.');
+	}
+
+	const cleanReason = String(alasan_banned ?? '').trim().slice(0, 200);
+	const [updated] = await sql`
+		UPDATE pengguna
+		SET is_banned = ${Boolean(is_banned)},
+			alasan_banned = ${is_banned ? cleanReason : ''}
+		WHERE id_pengguna = ${id_pengguna}
+		RETURNING id_pengguna, nama_lengkap, email, is_banned
+	`;
+
+	if (is_banned) {
+		await sql`
+			DELETE FROM sesi_login
+			WHERE id_pengguna = ${id_pengguna}
+		`;
+	}
+
+	return updated;
+}
+
+/**
+ * @param {{ id_pengguna: number, actor_id: number }} input
+ */
+export async function hapusPenggunaSuperadmin({ id_pengguna, actor_id }) {
+	if (id_pengguna === actor_id) {
+		throw validationError('Anda tidak dapat menghapus akun Anda sendiri.');
+	}
+
+	const [target] = await sql`
+		SELECT id_pengguna, peran, nama_lengkap, email
+		FROM pengguna
+		WHERE id_pengguna = ${id_pengguna}
+		LIMIT 1
+	`;
+	if (!target) {
+		throw validationError('Akun pengguna tidak ditemukan.');
+	}
+	if (target.peran === 'superadmin') {
+		throw validationError('Akun Superadmin tidak dapat dihapus.');
+	}
+
+	const deleted = await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		await q`DELETE FROM persetujuan WHERE id_penyetuju = ${id_pengguna}`;
+		await q`UPDATE kelas_matkul SET id_dosen = NULL WHERE id_dosen = ${id_pengguna}`;
+		const [row] = await q`
+			DELETE FROM pengguna
+			WHERE id_pengguna = ${id_pengguna}
+			RETURNING id_pengguna, nama_lengkap, email
+		`;
+		return row;
+	});
+
+	return deleted;
+}
+
 export async function getSemuaRuangAdmin() {
 	return await sql`
-		SELECT id_ruang, kode_ruang, nama_ruang, lantai, kapasitas, tipe_ruang, tarif_sewa, aktif, ramah_difabel
+		SELECT id_ruang, kode_ruang, nama_ruang, lantai, kapasitas, fasilitas,
+		       tipe_ruang, tarif_sewa, aktif, ramah_difabel,
+		       COALESCE(keterangan_khusus, '') AS keterangan_khusus
 		FROM ruang
 		ORDER BY lantai ASC, kode_ruang ASC
 	`;
 }
 
+const VALID_TIPE_RUANG = new Set(['kelas', 'lab', 'auditorium', 'dosen', 'fasilitas']);
+
 /**
- * @param {{ id_ruang: number, kapasitas: number, tarif_sewa: number, aktif: boolean }} input
+ * @param {{
+ *   id_ruang: number,
+ *   nama_ruang: string,
+ *   lantai: number,
+ *   tipe_ruang: string,
+ *   kapasitas: number,
+ *   tarif_sewa: number,
+ *   fasilitas: string[],
+ *   keterangan_khusus: string,
+ *   ramah_difabel: boolean,
+ *   aktif: boolean
+ * }} input
  */
-export async function updateRuangAdmin({ id_ruang, kapasitas, tarif_sewa, aktif }) {
+export async function updateRuangAdmin({
+	id_ruang,
+	nama_ruang,
+	lantai,
+	tipe_ruang,
+	kapasitas,
+	tarif_sewa,
+	fasilitas,
+	keterangan_khusus,
+	ramah_difabel,
+	aktif
+}) {
+	const cleanNama = String(nama_ruang ?? '').trim().slice(0, 100);
+	if (!cleanNama) {
+		throw validationError('Nama ruang tidak boleh kosong.');
+	}
+	if (!Number.isFinite(lantai) || lantai < 1 || lantai > 4) {
+		throw validationError('Lantai harus bernilai 1 sampai 4.');
+	}
+	if (!VALID_TIPE_RUANG.has(tipe_ruang)) {
+		throw validationError('Tipe ruang tidak valid.');
+	}
 	if (!Number.isFinite(kapasitas) || kapasitas < 1 || kapasitas > 1000) {
 		throw validationError('Kapasitas ruang harus antara 1 hingga 1000.');
 	}
@@ -297,16 +415,191 @@ export async function updateRuangAdmin({ id_ruang, kapasitas, tarif_sewa, aktif 
 		throw validationError('Tarif sewa tidak boleh bernilai negatif.');
 	}
 
+	const cleanFasilitas = (Array.isArray(fasilitas) ? fasilitas : [])
+		.map((f) => String(f).trim())
+		.filter(Boolean);
+	const cleanKeterangan = String(keterangan_khusus ?? '').trim().slice(0, 300);
+
 	const [row] = await sql`
 		UPDATE ruang
-		SET kapasitas = ${Math.round(kapasitas)},
+		SET nama_ruang = ${cleanNama},
+			lantai = ${Math.round(lantai)},
+			tipe_ruang = ${tipe_ruang},
+			kapasitas = ${Math.round(kapasitas)},
 			tarif_sewa = ${Math.round(tarif_sewa)},
+			fasilitas = ${cleanFasilitas},
+			keterangan_khusus = ${cleanKeterangan},
+			ramah_difabel = ${Boolean(ramah_difabel)},
 			aktif = ${Boolean(aktif)}
 		WHERE id_ruang = ${id_ruang}
 		RETURNING id_ruang, kode_ruang, nama_ruang, kapasitas, tarif_sewa, aktif
 	`;
 	if (!row) {
 		throw validationError('Ruang tidak ditemukan.');
+	}
+	return row;
+}
+
+export async function getDaftarJadwalUniversal() {
+	return await sql`
+		SELECT
+			km.id_kelas,
+			km.kode_matkul,
+			km.nama_matkul,
+			km.nama_kelas,
+			km.semester,
+			km.prodi,
+			COALESCE(km.angkatan, 2025) AS angkatan,
+			COALESCE(km.sks, 3) AS sks,
+			km.id_ruang_tetap,
+			r.kode_ruang,
+			r.nama_ruang,
+			km.hari_jadwal,
+			to_char(km.jam_mulai_tetap, 'HH24:MI') AS jam_mulai,
+			to_char(km.jam_selesai_tetap, 'HH24:MI') AS jam_selesai,
+			km.id_dosen,
+			d.nama_lengkap AS nama_dosen,
+			km.aktif
+		FROM kelas_matkul km
+		LEFT JOIN ruang r ON r.id_ruang = km.id_ruang_tetap
+		LEFT JOIN pengguna d ON d.id_pengguna = km.id_dosen
+		ORDER BY COALESCE(km.angkatan, 2025) ASC,
+		         COALESCE(km.hari_jadwal, 9) ASC,
+		         km.jam_mulai_tetap ASC NULLS LAST,
+		         km.nama_kelas ASC
+	`;
+}
+
+/**
+ * @param {{
+ *   id_kelas?: number | null,
+ *   kode_matkul: string,
+ *   nama_matkul: string,
+ *   nama_kelas: string,
+ *   semester: string,
+ *   prodi: string,
+ *   angkatan: number,
+ *   sks: number,
+ *   id_ruang_tetap: number | null,
+ *   hari_jadwal: number,
+ *   jam_mulai: string,
+ *   jam_selesai: string,
+ *   id_dosen: number | null,
+ *   aktif: boolean
+ * }} input
+ */
+export async function simpanJadwalUniversal({
+	id_kelas = null,
+	kode_matkul,
+	nama_matkul,
+	nama_kelas,
+	semester,
+	prodi,
+	angkatan,
+	sks,
+	id_ruang_tetap,
+	hari_jadwal,
+	jam_mulai,
+	jam_selesai,
+	id_dosen,
+	aktif
+}) {
+	const cleanKode = String(kode_matkul ?? '').trim().toUpperCase().slice(0, 24);
+	const cleanMatkul = String(nama_matkul ?? '').trim().slice(0, 120);
+	const cleanKelas = String(nama_kelas ?? '').trim().slice(0, 60);
+	const cleanSemester = String(semester ?? '').trim().slice(0, 40);
+	const cleanProdi = String(prodi ?? '').trim().slice(0, 80);
+
+	if (!cleanKode || !cleanMatkul || !cleanKelas || !cleanSemester || !cleanProdi) {
+		throw validationError('Kode matkul, nama matkul, kelas, semester, dan prodi wajib diisi.');
+	}
+	if (![2023, 2024, 2025, 2026].includes(Number(angkatan))) {
+		throw validationError('Angkatan harus salah satu dari 2023, 2024, 2025, atau 2026.');
+	}
+	if (!Number.isFinite(sks) || sks < 1 || sks > 6) {
+		throw validationError('Jumlah SKS harus antara 1 sampai 6.');
+	}
+	if (!Number.isFinite(hari_jadwal) || hari_jadwal < 1 || hari_jadwal > 6) {
+		throw validationError('Hari kuliah harus antara Senin (1) sampai Sabtu (6).');
+	}
+	if (!jam_mulai || !jam_selesai || jam_selesai <= jam_mulai) {
+		throw validationError('Jam selesai harus lebih akhir daripada jam mulai.');
+	}
+
+	if (id_ruang_tetap && aktif) {
+		const [bentrok] = await sql`
+			SELECT km.kode_matkul, km.nama_kelas, r.kode_ruang
+			FROM kelas_matkul km
+			JOIN ruang r ON r.id_ruang = km.id_ruang_tetap
+			WHERE km.aktif = TRUE
+			  AND km.id_ruang_tetap = ${id_ruang_tetap}
+			  AND km.hari_jadwal = ${hari_jadwal}
+			  AND km.semester = ${cleanSemester}
+			  AND km.jam_mulai_tetap < ${jam_selesai}::time
+			  AND km.jam_selesai_tetap > ${jam_mulai}::time
+			  AND (${id_kelas ? Number(id_kelas) : 0} = 0 OR km.id_kelas <> ${Number(id_kelas || 0)})
+			LIMIT 1
+		`;
+		if (bentrok) {
+			throw validationError(
+				`Bentrok jadwal di ruang ${bentrok.kode_ruang} dengan ${bentrok.kode_matkul} (${bentrok.nama_kelas}).`
+			);
+		}
+	}
+
+	if (id_kelas) {
+		const [row] = await sql`
+			UPDATE kelas_matkul
+			SET kode_matkul = ${cleanKode},
+				nama_matkul = ${cleanMatkul},
+				nama_kelas = ${cleanKelas},
+				semester = ${cleanSemester},
+				prodi = ${cleanProdi},
+				angkatan = ${Math.round(angkatan)},
+				sks = ${Math.round(sks)},
+				id_ruang_tetap = ${id_ruang_tetap || null},
+				hari_jadwal = ${Math.round(hari_jadwal)},
+				jam_mulai_tetap = ${jam_mulai}::time,
+				jam_selesai_tetap = ${jam_selesai}::time,
+				id_dosen = ${id_dosen || null},
+				aktif = ${Boolean(aktif)}
+			WHERE id_kelas = ${id_kelas}
+			RETURNING id_kelas, kode_matkul, nama_matkul, nama_kelas
+		`;
+		if (!row) {
+			throw validationError('Jadwal mata kuliah tidak ditemukan.');
+		}
+		return row;
+	}
+
+	const [row] = await sql`
+		INSERT INTO kelas_matkul (
+			kode_matkul, nama_matkul, nama_kelas, semester, prodi,
+			angkatan, sks, id_ruang_tetap, hari_jadwal, jam_mulai_tetap, jam_selesai_tetap,
+			id_dosen, aktif
+		)
+		VALUES (
+			${cleanKode}, ${cleanMatkul}, ${cleanKelas}, ${cleanSemester}, ${cleanProdi},
+			${Math.round(angkatan)}, ${Math.round(sks)}, ${id_ruang_tetap || null},
+			${Math.round(hari_jadwal)}, ${jam_mulai}::time, ${jam_selesai}::time,
+			${id_dosen || null}, ${Boolean(aktif)}
+		)
+		RETURNING id_kelas, kode_matkul, nama_matkul, nama_kelas
+	`;
+	return row;
+}
+
+/**
+ * @param {number} id_kelas
+ */
+export async function hapusJadwalUniversal(id_kelas) {
+	const [row] = await sql`
+		DELETE FROM kelas_matkul
+		WHERE id_kelas = ${id_kelas}
+		RETURNING id_kelas, kode_matkul, nama_matkul
+	`;
+	if (!row) {
+		throw validationError('Jadwal mata kuliah tidak ditemukan.');
 	}
 	return row;
 }

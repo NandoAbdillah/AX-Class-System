@@ -21,6 +21,7 @@
 		ramah_difabel: boolean;
 		tarif_sewa: number;
 		posisi_x: number;
+		keterangan_khusus?: string;
 		status_ruang: 'kosong' | 'dipakai';
 		avg_rating: number;
 		jumlah_ulasan: number;

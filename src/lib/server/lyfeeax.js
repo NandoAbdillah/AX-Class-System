@@ -56,6 +56,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 				r.tarif_sewa,
 				r.posisi_x,
 				r.posisi_y,
+				COALESCE(r.keterangan_khusus, '') AS keterangan_khusus,
 				EXISTS (
 					SELECT 1
 					FROM peminjaman p

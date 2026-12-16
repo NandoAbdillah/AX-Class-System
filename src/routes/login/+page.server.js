@@ -34,6 +34,14 @@ export const actions = {
 				return fail(401, { error: 'Email atau password salah.' });
 			}
 
+			if (user.is_banned) {
+				return fail(403, {
+					error: user.alasan_banned
+						? `Akun Anda diblokir: ${user.alasan_banned}`
+						: 'Akun Anda sedang diblokir oleh Superadmin.'
+				});
+			}
+
 			redirectTarget = defaultHomeForRole(user.peran);
 			const { id_sesi, berlaku_sampai } = await buatSesiLogin(user.id_pengguna);
 

@@ -552,6 +552,11 @@
 											<span class="fac-chip">{fas}</span>
 										{/each}
 									</div>
+									{#if selectedRoom.keterangan_khusus}
+										<p class="room-detail__spec">
+											<strong>Keterangan Khusus:</strong> {selectedRoom.keterangan_khusus}
+										</p>
+									{/if}
 								</header>
 
 								<div class="sub-tabs" role="tablist" aria-label="Aksi ruangan">
