@@ -1115,14 +1115,18 @@
 			stepWalkDirection(moveX / len, moveZ / len, dt);
 			isWalking = true;
 		} else if (avatarWaypoints.length > 0) {
-			const currentTarget = avatarWaypoints[0];
-			const dx = currentTarget.x - avatarPos.x;
-			const dz = currentTarget.z - avatarPos.z;
-			const dist = Math.hypot(dx, dz);
-			if (dist < 0.22) {
-				avatarPos = { ...currentTarget };
+			while (avatarWaypoints.length > 0) {
+				const wp = avatarWaypoints[0];
+				if (Math.hypot(wp.x - avatarPos.x, wp.z - avatarPos.z) >= 0.22) break;
+				avatarPos = { ...wp };
 				avatarWaypoints.shift();
-			} else {
+				needsRender = true;
+			}
+			if (avatarWaypoints.length > 0) {
+				const currentTarget = avatarWaypoints[0];
+				const dx = currentTarget.x - avatarPos.x;
+				const dz = currentTarget.z - avatarPos.z;
+				const dist = Math.hypot(dx, dz);
 				const step = Math.min(dist, 3.9 * dt);
 				const nx = avatarPos.x + (dx / dist) * step;
 				const nz = avatarPos.z + (dz / dist) * step;
@@ -1212,7 +1216,7 @@
 			Math.abs(dLy) > 0.001 ||
 			Math.abs(dLz) > 0.001;
 
-		if (!isWalking && !hasCameraDelta && !needsRender && !shadowNeedsUpdate) {
+		if (!isWalking && avatarWaypoints.length === 0 && !hasCameraDelta && !needsRender && !shadowNeedsUpdate) {
 			inTick = false;
 			return;
 		}
@@ -1409,12 +1413,14 @@
 		const dy = event.clientY - lastY;
 		lastX = event.clientX;
 		lastY = event.clientY;
-		if (Math.hypot(event.clientX - downX, event.clientY - downY) > 5) {
+		if (!pointerMoved && Math.hypot(event.clientX - downX, event.clientY - downY) > 8) {
 			pointerMoved = true;
 		}
-		targetAzimuth -= dx * 0.0065;
-		targetPolar = Math.min(1.32, Math.max(0.45, targetPolar + dy * 0.005));
-		requestRender(false);
+		if (pointerMoved) {
+			targetAzimuth -= dx * 0.0065;
+			targetPolar = Math.min(1.32, Math.max(0.45, targetPolar + dy * 0.005));
+			requestRender(false);
+		}
 	}
 
 	function handlePointerUp(event: PointerEvent): void {
