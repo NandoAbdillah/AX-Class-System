@@ -131,19 +131,25 @@ export async function ubahPasswordPengguna(id_pengguna, password_hash, keepSessi
 	}
 }
 
+const ALL_WALKTHROUGH_PAGES = ['home', 'studio', 'booking', 'dashboard', 'profil'];
+
 /**
  * @param {number} id_pengguna
  * @param {string} [pageKey]
  */
 export async function tandaiWalkthroughSelesai(id_pengguna, pageKey = 'home') {
-	const pageJson = JSON.stringify([pageKey]);
+	const pagesToAdd = pageKey === 'all' ? ALL_WALKTHROUGH_PAGES : [pageKey];
+	const pageJson = JSON.stringify(pagesToAdd);
 	const [row] = await sql`
 		UPDATE pengguna
 		SET sudah_walkthrough = TRUE,
 		    walkthrough_pages = CASE
 		        WHEN COALESCE(walkthrough_pages, '[]'::jsonb) @> ${pageJson}::jsonb
 		            THEN COALESCE(walkthrough_pages, '[]'::jsonb)
-		        ELSE COALESCE(walkthrough_pages, '[]'::jsonb) || ${pageJson}::jsonb
+		        ELSE (
+		            SELECT jsonb_agg(DISTINCT val)
+		            FROM jsonb_array_elements(COALESCE(walkthrough_pages, '[]'::jsonb) || ${pageJson}::jsonb) AS val
+		        )
 		    END
 		WHERE id_pengguna = ${id_pengguna}
 		RETURNING id_pengguna, sudah_walkthrough, walkthrough_pages

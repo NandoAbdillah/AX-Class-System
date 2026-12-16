@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit';
 import { tandaiWalkthroughSelesai } from '#lib/server/auth.js';
 
-const VALID_PAGES = new Set(['home', 'studio', 'booking', 'dashboard', 'profil']);
+const VALID_PAGES = new Set(['home', 'studio', 'booking', 'dashboard', 'profil', 'all']);
 
 /** @type {import('./$types').RequestHandler} */
 export async function POST({ request, locals }) {

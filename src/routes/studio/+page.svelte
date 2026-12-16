@@ -1937,8 +1937,39 @@
 			padding: 10px 12px 32px;
 		}
 
+		.floor-rail {
+			padding: 8px 10px;
+			gap: 8px;
+		}
+
 		.floor-list {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
+			display: flex;
+			overflow-x: auto;
+			gap: 6px;
+			padding-bottom: 2px;
+		}
+
+		.floor-btn {
+			padding: 6px 10px;
+			font-size: 0.74rem;
+			white-space: nowrap;
+			flex-shrink: 0;
+		}
+
+		.panel-switcher {
+			padding: 3px;
+			gap: 4px;
+		}
+
+		.hud-pill {
+			min-height: 32px;
+			padding: 4px 8px;
+			font-size: 0.72rem;
+		}
+
+		.avatar-presence-bar {
+			padding: 5px 10px;
+			font-size: 0.74rem;
 		}
 
 		.viewport-stage :global(.diorama-stage),

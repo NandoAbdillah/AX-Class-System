@@ -35,7 +35,7 @@
 
 	let { user = null }: Props = $props();
 
-	const GUEST_PAGES_KEY = 'lyfeeax-walkthrough-pages-v1';
+	const ALL_PAGES: WalkthroughPageKey[] = ['home', 'studio', 'booking', 'dashboard', 'profil'];
 
 	let stepIndex = $state(0);
 	let dismissedKeys = $state<string[]>([]);
@@ -56,35 +56,11 @@
 		return `${user ? `u-${user.id_pengguna}` : 'guest'}:${pk}`;
 	}
 
-	function readGuestPages(): string[] {
-		try {
-			const raw = localStorage.getItem(GUEST_PAGES_KEY);
-			if (!raw) return [];
-			const parsed = JSON.parse(raw);
-			return Array.isArray(parsed) ? parsed.filter((v) => typeof v === 'string') : [];
-		} catch {
-			return [];
-		}
-	}
-
-	function saveGuestPage(pk: WalkthroughPageKey) {
-		try {
-			const current = readGuestPages();
-			if (!current.includes(pk)) {
-				localStorage.setItem(GUEST_PAGES_KEY, JSON.stringify([...current, pk]));
-			}
-		} catch {
-			// Ignore storage errors in restricted browsing modes.
-		}
-	}
-
 	function hasSeenPage(pk: WalkthroughPageKey): boolean {
+		if (!user) return true;
 		if (dismissedKeys.includes(sessionKeyFor(pk))) return true;
-		if (user) {
-			const pages = Array.isArray(user.walkthrough_pages) ? user.walkthrough_pages : [];
-			return pages.includes(pk);
-		}
-		return readGuestPages().includes(pk);
+		const pages = Array.isArray(user.walkthrough_pages) ? user.walkthrough_pages : [];
+		return pages.includes(pk);
 	}
 
 	function measureTarget() {
@@ -174,10 +150,12 @@
 	});
 
 	$effect(() => {
-		if (typeof window === 'undefined' || !pageKey) {
+		if (typeof window === 'undefined') return;
+		if (!pageKey) {
 			campusUi.walkthroughOpen = false;
 			return;
 		}
+		if (!user) return;
 
 		if (!hasSeenPage(pageKey)) {
 			campusUi.walkthroughOpen = true;
@@ -197,28 +175,28 @@
 		tick().then(measureTarget);
 	});
 
-	function markCompleted() {
-		if (!pageKey) return;
-		const key = sessionKeyFor(pageKey);
-		if (!dismissedKeys.includes(key)) {
-			dismissedKeys = [...dismissedKeys, key];
-		}
+	function markPageDone(pk: WalkthroughPageKey | 'all') {
+		if (!user) return;
+		const keysToDismiss = pk === 'all' ? ALL_PAGES.map(sessionKeyFor) : [sessionKeyFor(pk)];
+		dismissedKeys = Array.from(new Set([...dismissedKeys, ...keysToDismiss]));
 
-		if (user) {
-			fetch('/api/walkthrough', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ page: pageKey })
-			}).catch(() => {});
-			return;
-		}
-
-		saveGuestPage(pageKey);
+		fetch('/api/walkthrough', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ page: pk })
+		}).catch(() => {});
 	}
 
-	function closeWalkthrough() {
+	function skipWalkthrough() {
 		campusUi.walkthroughOpen = false;
-		markCompleted();
+		markPageDone('all');
+	}
+
+	function finishPageWalkthrough() {
+		campusUi.walkthroughOpen = false;
+		if (pageKey) {
+			markPageDone(pageKey);
+		}
 	}
 
 	function nextStep() {
@@ -226,14 +204,14 @@
 			stepIndex += 1;
 			return;
 		}
-		closeWalkthrough();
+		finishPageWalkthrough();
 	}
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (!campusUi.walkthroughOpen) return;
 		if (event.key === 'Escape') {
 			event.preventDefault();
-			closeWalkthrough();
+			skipWalkthrough();
 		} else if (event.key === 'ArrowRight') {
 			event.preventDefault();
 			nextStep();
@@ -245,7 +223,7 @@
 
 	function handleLayerClick(event: MouseEvent) {
 		if (event.target === event.currentTarget) {
-			closeWalkthrough();
+			skipWalkthrough();
 		}
 	}
 </script>
@@ -306,7 +284,7 @@
 			<p class="wt-desc">{currentStep.description}</p>
 
 			<div class="wt-actions">
-				<button type="button" class="wt-skip" onclick={closeWalkthrough}>
+				<button type="button" class="wt-skip" onclick={skipWalkthrough}>
 					Lewati
 				</button>
 				<button type="button" class="btn btn-primary btn-sm wt-ok" onclick={nextStep}>

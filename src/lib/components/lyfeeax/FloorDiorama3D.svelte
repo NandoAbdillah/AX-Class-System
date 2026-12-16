@@ -1977,16 +1977,49 @@
 		}
 
 		.diorama-controls {
-			left: 8px;
-			right: 8px;
-			bottom: 66px;
+			left: 6px;
+			right: 6px;
+			bottom: 8px;
 			gap: 6px;
+			flex-wrap: nowrap;
+			align-items: flex-end;
 		}
 
 		.cam-pills,
 		.walk-pad {
-			padding: 4px;
-			gap: 4px;
+			padding: 3px;
+			gap: 3px;
+			border-radius: 10px;
+			background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+			backdrop-filter: blur(6px);
+		}
+
+		.cam-pills {
+			max-width: 56%;
+		}
+
+		.hud-btn {
+			min-height: 28px;
+			min-width: 26px;
+			padding: 3px 6px;
+			font-size: 0.66rem;
+			border-radius: 6px;
+		}
+
+		.pad-mid {
+			gap: 3px;
+		}
+
+		.pad-btn {
+			min-height: 26px;
+			min-width: 36px;
+			padding: 2px 5px;
+			font-size: 0.63rem;
+		}
+
+		.stair-prompt {
+			bottom: 84px;
+			padding: 6px 10px;
 		}
 	}
 </style>
