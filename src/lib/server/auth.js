@@ -74,7 +74,9 @@ export async function ambilUserDariSesi(id_sesi) {
 		LIMIT 1
 	`;
 
-	return row ?? null;
+	if (!row) return null;
+	row.walkthrough_pages = parseWalkthroughPages(row.walkthrough_pages);
+	return row;
 }
 
 /** @param {string} id_sesi */
@@ -134,27 +136,64 @@ export async function ubahPasswordPengguna(id_pengguna, password_hash, keepSessi
 const ALL_WALKTHROUGH_PAGES = ['home', 'studio', 'booking', 'dashboard', 'profil'];
 
 /**
+ * Normalizes array, JSON-stringified array, or nested legacy JSONB strings into a flat string[].
+ * @param {unknown} raw
+ * @returns {string[]}
+ */
+function parseWalkthroughPages(raw) {
+	if (!raw) return [];
+	if (typeof raw === 'string') {
+		const trimmed = raw.trim();
+		if (!trimmed) return [];
+		if (trimmed.startsWith('[')) {
+			try {
+				return parseWalkthroughPages(JSON.parse(trimmed));
+			} catch {
+				return [];
+			}
+		}
+		return [trimmed];
+	}
+	if (Array.isArray(raw)) {
+		/** @type {string[]} */
+		const result = [];
+		for (const item of raw) {
+			for (const val of parseWalkthroughPages(item)) {
+				if (!result.includes(val)) result.push(val);
+			}
+		}
+		return result;
+	}
+	return [];
+}
+
+/**
  * @param {number} id_pengguna
  * @param {string} [pageKey]
  */
 export async function tandaiWalkthroughSelesai(id_pengguna, pageKey = 'home') {
+	const [current] = await sql`
+		SELECT COALESCE(walkthrough_pages, '[]'::jsonb) AS walkthrough_pages
+		FROM pengguna
+		WHERE id_pengguna = ${id_pengguna}
+		LIMIT 1
+	`;
+	if (!current) return null;
+
+	const existing = parseWalkthroughPages(current.walkthrough_pages);
 	const pagesToAdd = pageKey === 'all' ? ALL_WALKTHROUGH_PAGES : [pageKey];
-	const pageJson = JSON.stringify(pagesToAdd);
+	const merged = Array.from(new Set([...existing, ...pagesToAdd]));
+
 	const [row] = await sql`
 		UPDATE pengguna
 		SET sudah_walkthrough = TRUE,
-		    walkthrough_pages = CASE
-		        WHEN COALESCE(walkthrough_pages, '[]'::jsonb) @> ${pageJson}::jsonb
-		            THEN COALESCE(walkthrough_pages, '[]'::jsonb)
-		        ELSE (
-		            SELECT jsonb_agg(DISTINCT val)
-		            FROM jsonb_array_elements(COALESCE(walkthrough_pages, '[]'::jsonb) || ${pageJson}::jsonb) AS val
-		        )
-		    END
+		    walkthrough_pages = ${sql.json(/** @type {any} */ (merged))}
 		WHERE id_pengguna = ${id_pengguna}
 		RETURNING id_pengguna, sudah_walkthrough, walkthrough_pages
 	`;
-	return row ?? null;
+	if (!row) return null;
+	row.walkthrough_pages = parseWalkthroughPages(row.walkthrough_pages);
+	return row;
 }
 
 /** @param {number} id_pengguna */
