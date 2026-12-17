@@ -9,6 +9,12 @@ import {
 	validateFacilityCondition,
 	validatePaymentMethod
 } from './validators.js';
+import {
+	generateRoomQrState,
+	getQrSlot,
+	QR_ROTATION_SECONDS,
+	verifyRoomQrToken
+} from './roomQr.js';
 
 /**
  * Award XP atomically (optionally participating in an active transaction)
@@ -184,6 +190,7 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 			SELECT
 				p.id_peminjaman,
 				p.id_ruang,
+				p.id_pemohon,
 				r.kode_ruang,
 				r.nama_ruang,
 				p.jenis,
@@ -319,6 +326,150 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 }
 
 /**
+ * Rotate server-side QR secret for one room or all active rooms (Staff TU / Superadmin).
+ * Immediately invalidates previously displayed QR codes for that room.
+ * @param {number | null} [id_ruang]
+ */
+export async function rotateRoomQrSecret(id_ruang = null) {
+	if (id_ruang !== null && id_ruang !== undefined) {
+		const idRuang = parsePositiveInt(id_ruang);
+		if (!idRuang) {
+			throw createHttpError(400, 'ID ruang tidak valid untuk rotasi QR.');
+		}
+		const freshSecret = `qr_${idRuang}_${randomBytes(10).toString('hex')}`;
+		const [updated] = await sql`
+			UPDATE ruang
+			SET kunci_qr = ${freshSecret}
+			WHERE id_ruang = ${idRuang} AND aktif = TRUE
+			RETURNING id_ruang, kode_ruang, nama_ruang, lantai, tipe_ruang, kunci_qr
+		`;
+		if (!updated) {
+			throw createHttpError(404, 'Ruang tidak ditemukan atau sedang tidak aktif.');
+		}
+		return { rotatedCount: 1, room: updated };
+	}
+
+	return await sql.begin(async (tx) => {
+		const q = /** @type {typeof sql} */ (/** @type {unknown} */ (tx));
+		const activeRooms = await q`
+			SELECT id_ruang
+			FROM ruang
+			WHERE aktif = TRUE
+			ORDER BY id_ruang ASC
+		`;
+		for (const r of activeRooms) {
+			const freshSecret = `qr_${r.id_ruang}_${randomBytes(10).toString('hex')}`;
+			await q`
+				UPDATE ruang
+				SET kunci_qr = ${freshSecret}
+				WHERE id_ruang = ${r.id_ruang}
+			`;
+		}
+		return { rotatedCount: activeRooms.length, room: null };
+	});
+}
+
+/**
+ * Load realtime rotating QR payloads for all active rooms (or a single room)
+ * for Staff TU / Superadmin consoles and Classroom Kiosk displays.
+ * Never exposes raw static kunci_qr secrets.
+ * @param {number | null} [id_ruang]
+ */
+export async function getTuRoomQrList(id_ruang = null) {
+	const targetRoomId = id_ruang !== null && id_ruang !== undefined ? parsePositiveInt(id_ruang) : null;
+	if (id_ruang !== null && id_ruang !== undefined && !targetRoomId) {
+		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
+
+	const [rooms, occupancyRows, upcomingBookings] = await Promise.all([
+		targetRoomId
+			? sql`
+				SELECT id_ruang, kode_ruang, nama_ruang, lantai, kapasitas, tipe_ruang, kunci_qr
+				FROM ruang
+				WHERE id_ruang = ${targetRoomId} AND aktif = TRUE
+				LIMIT 1
+			`
+			: sql`
+				SELECT id_ruang, kode_ruang, nama_ruang, lantai, kapasitas, tipe_ruang, kunci_qr
+				FROM ruang
+				WHERE aktif = TRUE
+				ORDER BY lantai ASC, posisi_x ASC, kode_ruang ASC
+			`,
+		sql`
+			SELECT id_ruang, count(*)::int AS occupants_count
+			FROM kehadiran_ruang
+			WHERE waktu_keluar IS NULL
+			GROUP BY id_ruang
+		`,
+		sql`
+			SELECT
+				p.id_peminjaman,
+				p.id_ruang,
+				p.status,
+				lower(p.rentang_waktu) AS waktu_mulai,
+				upper(p.rentang_waktu) AS waktu_selesai,
+				p.catatan,
+				u.nama_lengkap AS nama_pemohon,
+				km.nama_matkul,
+				km.nama_kelas
+			FROM peminjaman p
+			LEFT JOIN pengguna u ON u.id_pengguna = p.id_pemohon
+			LEFT JOIN kelas_matkul km ON km.id_kelas = p.id_kelas
+			WHERE p.status IN ('disetujui', 'dipakai')
+			  AND upper(p.rentang_waktu) >= now() - interval '15 minutes'
+			  AND lower(p.rentang_waktu) <= now() + interval '4 hours'
+			ORDER BY lower(p.rentang_waktu) ASC
+		`
+	]);
+
+	const occMap = new Map();
+	for (const row of occupancyRows) {
+		occMap.set(row.id_ruang, Number(row.occupants_count ?? 0));
+	}
+
+	const bookingMap = new Map();
+	for (const b of upcomingBookings) {
+		if (!bookingMap.has(b.id_ruang)) {
+			bookingMap.set(b.id_ruang, b);
+		}
+	}
+
+	const nowMs = Date.now();
+	const slotMeta = getQrSlot(nowMs);
+
+	const items = rooms.map((r) => {
+		const qr = generateRoomQrState(
+			/** @type {{ id_ruang: number, kode_ruang: string, kunci_qr: string }} */ (/** @type {unknown} */ (r)),
+			nowMs
+		);
+		return {
+			id_ruang: r.id_ruang,
+			kode_ruang: r.kode_ruang,
+			nama_ruang: r.nama_ruang,
+			lantai: r.lantai,
+			kapasitas: r.kapasitas,
+			tipe_ruang: r.tipe_ruang,
+			occupants_count: occMap.get(r.id_ruang) ?? 0,
+			active_booking: bookingMap.get(r.id_ruang) ?? null,
+			token: qr.token,
+			qrPayload: qr.qrPayload,
+			slot: qr.slot,
+			nextRotationAt: qr.nextRotationAt,
+			remainingSeconds: qr.remainingSeconds
+		};
+	});
+
+	return {
+		serverTime: nowMs,
+		rotationSeconds: QR_ROTATION_SECONDS,
+		slot: slotMeta.slot,
+		nextRotationAt: slotMeta.nextRotationAt,
+		remainingSeconds: slotMeta.remainingSeconds,
+		rooms: items
+	};
+}
+
+/**
  * @param {{ id_ruang: number, id_pengguna: number, kode_qr: string, status_pesan: string }} input
  */
 export async function checkInRuang({ id_ruang, id_pengguna, kode_qr, status_pesan }) {
@@ -336,8 +487,75 @@ export async function checkInRuang({ id_ruang, id_pengguna, kode_qr, status_pesa
 	if (!room) {
 		throw createHttpError(404, 'Ruang tidak ditemukan.');
 	}
-	if (String(kode_qr ?? '').trim() !== room.kunci_qr) {
-		throw createHttpError(400, `Kode QR tidak cocok untuk ${room.kode_ruang}. Gunakan tombol Pindai QR Ruang.`);
+
+	const userBookings = await sql`
+		SELECT
+			id_peminjaman,
+			status,
+			lower(rentang_waktu) AS waktu_mulai,
+			upper(rentang_waktu) AS waktu_selesai
+		FROM peminjaman
+		WHERE id_ruang = ${idRuang}
+		  AND id_pemohon = ${id_pengguna}
+		  AND status NOT IN ('ditolak', 'dibatalkan', 'kedaluwarsa', 'selesai')
+		  AND upper(rentang_waktu) >= now() - interval '15 minutes'
+		ORDER BY lower(rentang_waktu) ASC
+	`;
+
+	const nowMs = Date.now();
+	const CHECKIN_EARLY_MS = 30 * 60 * 1000;
+	const CHECKIN_LATE_MS = 15 * 60 * 1000;
+
+	const matchedBooking = userBookings.find((b) => {
+		if (b.status !== 'disetujui' && b.status !== 'dipakai') return false;
+		const startMs = new Date(b.waktu_mulai).getTime();
+		const endMs = new Date(b.waktu_selesai).getTime();
+		return nowMs >= startMs - CHECKIN_EARLY_MS && nowMs <= endMs + CHECKIN_LATE_MS;
+	});
+
+	if (!matchedBooking) {
+		const hasUpcomingApproved = userBookings.some(
+			(b) =>
+				(b.status === 'disetujui' || b.status === 'dipakai') &&
+				new Date(b.waktu_mulai).getTime() > nowMs + CHECKIN_EARLY_MS
+		);
+		if (hasUpcomingApproved) {
+			throw createHttpError(
+				403,
+				`Jadwal booking Anda untuk ${room.kode_ruang} belum dimulai. Check-in dibuka 30 menit sebelum jadwal dimulai.`
+			);
+		}
+		const hasPending = userBookings.some(
+			(b) => b.status === 'menunggu_dosen' || b.status === 'menunggu_tu'
+		);
+		if (hasPending) {
+			throw createHttpError(
+				403,
+				`Pengajuan booking Anda untuk ${room.kode_ruang} masih menunggu persetujuan. Check-in hanya dapat dilakukan setelah disetujui TU/Dosen.`
+			);
+		}
+		throw createHttpError(
+			403,
+			`Anda tidak memiliki booking atau sewa yang disetujui untuk ${room.kode_ruang}. Ajukan booking terlebih dahulu dan tunggu persetujuan TU.`
+		);
+	}
+
+	const qrCheck = verifyRoomQrToken(
+		/** @type {{ id_ruang: number, kode_ruang: string, kunci_qr: string }} */ (/** @type {unknown} */ (room)),
+		kode_qr,
+		nowMs
+	);
+	if (!qrCheck.valid) {
+		if (qrCheck.reason === 'WRONG_ROOM') {
+			throw createHttpError(
+				400,
+				`QR yang dipindai milik ruang ${qrCheck.scannedRoom}, bukan ${room.kode_ruang}.`
+			);
+		}
+		throw createHttpError(
+			400,
+			`Kode QR tidak valid atau sudah kedaluwarsa untuk ${room.kode_ruang}. Pindai QR terbaru dari layar Staff TU.`
+		);
 	}
 
 	const cleanMsg = String(status_pesan ?? '').trim().slice(0, 90) || 'Sedang mengikuti kelas';
@@ -357,18 +575,53 @@ export async function checkInRuang({ id_ruang, id_pengguna, kode_qr, status_pesa
 			RETURNING id_kehadiran
 		`;
 
+		if (matchedBooking.status === 'disetujui') {
+			await q`
+				UPDATE peminjaman
+				SET status = 'dipakai'
+				WHERE id_peminjaman = ${matchedBooking.id_peminjaman}
+			`;
+		}
+
 		await tambahXp(id_pengguna, `Check-in QR di ${room.kode_ruang}`, 15, q);
 		return checkin;
 	});
 }
 
 /**
- * @param {{ id_ruang: number, id_pengguna: number }} input
+ * @param {{ id_ruang: number, id_pengguna: number, kode_qr: string }} input
  */
-export async function checkOutRuang({ id_ruang, id_pengguna }) {
+export async function checkOutRuang({ id_ruang, id_pengguna, kode_qr }) {
 	const idRuang = parsePositiveInt(id_ruang);
 	if (!idRuang) {
 		throw createHttpError(400, 'ID ruang tidak valid.');
+	}
+
+	const [room] = await sql`
+		SELECT id_ruang, kode_ruang, kunci_qr
+		FROM ruang
+		WHERE id_ruang = ${idRuang} AND aktif = TRUE
+		LIMIT 1
+	`;
+	if (!room) {
+		throw createHttpError(404, 'Ruang tidak ditemukan.');
+	}
+
+	const qrCheck = verifyRoomQrToken(
+		/** @type {{ id_ruang: number, kode_ruang: string, kunci_qr: string }} */ (/** @type {unknown} */ (room)),
+		kode_qr
+	);
+	if (!qrCheck.valid) {
+		if (qrCheck.reason === 'WRONG_ROOM') {
+			throw createHttpError(
+				400,
+				`QR yang dipindai milik ruang ${qrCheck.scannedRoom}, bukan ${room.kode_ruang}.`
+			);
+		}
+		throw createHttpError(
+			400,
+			`Kode QR check-out tidak valid atau sudah kedaluwarsa untuk ${room.kode_ruang}. Pindai QR terbaru dari layar Staff TU.`
+		);
 	}
 
 	return await sql.begin(async (tx) => {
@@ -384,6 +637,15 @@ export async function checkOutRuang({ id_ruang, id_pengguna }) {
 		if (updated.length === 0) {
 			throw createHttpError(400, 'Anda belum check-in di ruangan ini.');
 		}
+
+		await q`
+			UPDATE peminjaman
+			SET status = 'selesai'
+			WHERE id_ruang = ${idRuang}
+			  AND id_pemohon = ${id_pengguna}
+			  AND status = 'dipakai'
+		`;
+
 		await tambahXp(id_pengguna, 'Check-out QR tepat waktu', 25, q);
 		return updated[0];
 	});

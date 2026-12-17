@@ -5,6 +5,7 @@
 	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
+	import QrScannerModal from '#lib/components/lyfeeax/QrScannerModal.svelte';
 	import BuildingViewer3D from '#lib/studio/components/campus/BuildingViewer3D.svelte';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import AxIcon from '#lib/components/AxIcon.svelte';
@@ -27,6 +28,8 @@
 	let selectedRoomId = $state<number | null>(null);
 	let drawerOpen = $state(true);
 	let avatarModalOpen = $state(false);
+	let scannerOpen = $state(false);
+	let qrNotice = $state('');
 	let localAvatar = $state<Partial<AvatarConfig> | Record<string, unknown> | null>(null);
 	let avatarInsideRoom = $state<TwinRoom | null>(null);
 	let dioramaRef = $state<ReturnType<typeof FloorDiorama3D> | null>(null);
@@ -56,9 +59,9 @@
 
 	const rooms = $derived(
 		(data.rooms ?? []) as (TwinRoom & {
-			kunci_qr: string;
 			bookings: Array<{
 				id_peminjaman: number;
+				id_pemohon?: number | null;
 				status: string;
 				jenis: string;
 				waktu_mulai: string;
@@ -125,6 +128,62 @@
 			data.user && selectedRoom?.occupants?.some((o) => o.id_pengguna === data.user?.id_pengguna)
 		)
 	);
+
+	const userRoomBookingInfo = $derived.by(() => {
+		if (!data.user || !selectedRoom) {
+			return { state: 'none' as const, booking: null };
+		}
+		const ownBookings = (selectedRoom.bookings ?? []).filter(
+			(b) =>
+				Number(b.id_pemohon) === Number(data.user?.id_pengguna) &&
+				b.status !== 'ditolak' &&
+				b.status !== 'dibatalkan' &&
+				b.status !== 'kedaluwarsa' &&
+				b.status !== 'selesai'
+		);
+		const nowMs = Date.now();
+		const activeApproved = ownBookings.find((b) => {
+			if (b.status !== 'disetujui' && b.status !== 'dipakai') return false;
+			const startMs = new Date(b.waktu_mulai).getTime();
+			const endMs = new Date(b.waktu_selesai).getTime();
+			return nowMs >= startMs - 30 * 60 * 1000 && nowMs <= endMs + 15 * 60 * 1000;
+		});
+		if (activeApproved) {
+			return { state: 'active_approved' as const, booking: activeApproved };
+		}
+		const upcomingApproved = ownBookings.find((b) => b.status === 'disetujui' || b.status === 'dipakai');
+		if (upcomingApproved) {
+			return { state: 'upcoming_approved' as const, booking: upcomingApproved };
+		}
+		const pending = ownBookings.find(
+			(b) => b.status === 'menunggu_dosen' || b.status === 'menunggu_tu'
+		);
+		if (pending) {
+			return { state: 'pending' as const, booking: pending };
+		}
+		return { state: 'none' as const, booking: null };
+	});
+
+	function handleQrScanned(decodedText: string) {
+		const raw = String(decodedText ?? '').trim().toUpperCase();
+		if (!raw) return;
+		qrNotice = '';
+		if (raw.startsWith('AXQR|')) {
+			const parts = raw.split('|');
+			const scannedRoom = String(parts[1] ?? '').trim();
+			const token = String(parts[2] ?? '').trim();
+			if (selectedRoom && scannedRoom && scannedRoom !== selectedRoom.kode_ruang.toUpperCase()) {
+				qrNotice = `QR yang dipindai milik ruang ${scannedRoom}, bukan ${selectedRoom.kode_ruang}.`;
+				qrTokenInput = raw;
+				return;
+			}
+			qrTokenInput = raw;
+			qrNotice = `QR ${scannedRoom} (${token}) terbaca. Kirim untuk verifikasi.`;
+			return;
+		}
+		qrTokenInput = raw;
+		qrNotice = 'Kode QR terbaca. Tekan tombol kirim untuk konfirmasi.';
+	}
 
 	const FLOOR_NAV: { id: FloorTab; label: string; sub: string }[] = [
 		{ id: '1', label: 'Lantai 1', sub: 'Smart Class & Sekre' },
@@ -632,49 +691,95 @@
 
 										{#if !data.user}
 											<div class="login-prompt">
-												<p>Masuk akun kampus untuk melakukan QR Check-in (+15 XP).</p>
+												<p>Masuk akun kampus untuk melakukan QR Check-in sesuai jadwal yang disetujui.</p>
 												<a href="/login" class="btn btn-primary btn-sm">Masuk Akun</a>
 											</div>
 										{:else if userCheckedInHere}
 											<form
 												method="POST"
 												action="?/checkout"
-												use:enhance={() => {
-													submitting = true;
-													return async ({ update }) => {
-														await update();
-														submitting = false;
-													};
-												}}
-											>
-												<input type="hidden" name="id_ruang" value={selectedRoom.id_ruang} />
-												<button type="submit" class="btn btn-primary full-width" disabled={submitting}>
-													{submitting ? 'Memproses...' : 'Check-out QR Sekarang (+25 XP)'}
-												</button>
-											</form>
-										{:else}
-											<form
-												method="POST"
-												action="?/checkin"
 												class="stack-form"
 												use:enhance={() => {
 													submitting = true;
-													return async ({ update }) => {
+													return async ({ result, update }) => {
 														await update();
 														submitting = false;
+														if (result.type === 'success') {
+															qrTokenInput = '';
+															qrNotice = '';
+														}
 													};
 												}}
 											>
 												<input type="hidden" name="id_ruang" value={selectedRoom.id_ruang} />
 												<div class="field-group">
 													<div class="label-row">
-														<label for="qr-input">Kode QR Ruang</label>
+														<label for="qr-checkout-input">QR Check-out Kelas (Realtime 30 dtk)</label>
 														<button
 															type="button"
 															class="link-btn"
-															onclick={() => (qrTokenInput = selectedRoom.kunci_qr)}
+															onclick={() => {
+																qrNotice = '';
+																scannerOpen = true;
+															}}
 														>
-															Pindai QR Ruang
+															Pindai Kamera QR
+														</button>
+													</div>
+													<input
+														id="qr-checkout-input"
+														name="kode_qr"
+														type="text"
+														class="font-mono"
+														bind:value={qrTokenInput}
+														placeholder="Pindai QR kelas atau ketik 6 kode TU"
+														required
+													/>
+												</div>
+												{#if qrNotice}
+													<p class="qr-scan-hint">{qrNotice}</p>
+												{/if}
+												<button type="submit" class="btn btn-primary full-width" disabled={submitting}>
+													{submitting ? 'Memverifikasi QR...' : 'Check-out QR Sekarang (+25 XP)'}
+												</button>
+											</form>
+										{:else if userRoomBookingInfo.state === 'active_approved' && userRoomBookingInfo.booking}
+											<div class="booking-approved-banner">
+												<span class="status-pill status-pill--open">Booking Disetujui</span>
+												<p>
+													<strong>{userRoomBookingInfo.booking.nama_matkul ?? userRoomBookingInfo.booking.catatan ?? selectedRoom.kode_ruang}</strong>
+													· {formatJam(userRoomBookingInfo.booking.waktu_mulai)} - {formatJam(userRoomBookingInfo.booking.waktu_selesai)}
+												</p>
+											</div>
+											<form
+												method="POST"
+												action="?/checkin"
+												class="stack-form"
+												use:enhance={() => {
+													submitting = true;
+													return async ({ result, update }) => {
+														await update();
+														submitting = false;
+														if (result.type === 'success') {
+															qrTokenInput = '';
+															qrNotice = '';
+														}
+													};
+												}}
+											>
+												<input type="hidden" name="id_ruang" value={selectedRoom.id_ruang} />
+												<div class="field-group">
+													<div class="label-row">
+														<label for="qr-input">Kode QR Kelas (Realtime 30 dtk)</label>
+														<button
+															type="button"
+															class="link-btn"
+															onclick={() => {
+																qrNotice = '';
+																scannerOpen = true;
+															}}
+														>
+															Pindai Kamera QR
 														</button>
 													</div>
 													<input
@@ -683,10 +788,13 @@
 														type="text"
 														class="font-mono"
 														bind:value={qrTokenInput}
-														placeholder={`Klik Pindai QR (${selectedRoom.kunci_qr})`}
+														placeholder="Pindai QR kelas atau ketik 6 kode TU"
 														required
 													/>
 												</div>
+												{#if qrNotice}
+													<p class="qr-scan-hint">{qrNotice}</p>
+												{/if}
 												<div class="field-group">
 													<label for="bubble-input">Status Aktivitas</label>
 													<input
@@ -703,6 +811,33 @@
 													{submitting ? 'Memverifikasi QR...' : 'Check-in QR ke Ruangan (+15 XP)'}
 												</button>
 											</form>
+										{:else if userRoomBookingInfo.state === 'upcoming_approved' && userRoomBookingInfo.booking}
+											<div class="login-prompt">
+												<p>
+													Booking Anda (<strong>{userRoomBookingInfo.booking.nama_matkul ?? userRoomBookingInfo.booking.catatan ?? selectedRoom.kode_ruang}</strong>) sudah disetujui untuk {formatJam(userRoomBookingInfo.booking.waktu_mulai)}. Check-in QR dibuka 30 menit sebelum jadwal dimulai.
+												</p>
+											</div>
+										{:else if userRoomBookingInfo.state === 'pending' && userRoomBookingInfo.booking}
+											<div class="login-prompt">
+												<p>
+													Pengajuan Anda untuk {selectedRoom.kode_ruang} masih berstatus <strong>{userRoomBookingInfo.booking.status.replaceAll('_', ' ')}</strong>. Check-in hanya terbuka setelah disetujui oleh TU atau Dosen.
+												</p>
+											</div>
+										{:else}
+											<div class="login-prompt">
+												<p>
+													Check-in hanya tersedia bagi PJ Kelas atau Penyewa yang sudah memiliki booking/sewa disetujui untuk <strong>{selectedRoom.kode_ruang}</strong>. QR aktif ditampilkan di layar Staff TU.
+												</p>
+												{#if selectedRoomBookable}
+													<button
+														type="button"
+														class="btn btn-primary btn-sm"
+														onclick={() => (roomActionTab = canBookClass(data.user?.peran) ? 'booking' : 'sewa')}
+													>
+														{canBookClass(data.user?.peran) ? 'Ajukan Booking Ruang Ini' : 'Sewa Ruang Ini'}
+													</button>
+												{/if}
+											</div>
 										{/if}
 
 										<div class="schedule-mini">
@@ -1159,6 +1294,13 @@
 		localAvatar = cfg;
 		campusUi.setAvatar(cfg, true);
 	}}
+/>
+
+<QrScannerModal
+	open={scannerOpen}
+	roomCode={selectedRoom?.kode_ruang ?? 'A10'}
+	onscan={handleQrScanned}
+	onclose={() => (scannerOpen = false)}
 />
 
 <style>
@@ -1730,12 +1872,41 @@
 	}
 
 	.link-btn {
-		border: 0;
-		background: transparent;
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		border: 1px solid color-mix(in srgb, var(--brand-cobalt) 40%, transparent);
+		border-radius: 999px;
+		background: var(--brand-cobalt-soft);
 		color: var(--brand-cobalt);
 		font-size: 0.78rem;
+		font-weight: 700;
+		padding: 4px 10px;
+		cursor: pointer;
+	}
+
+	.booking-approved-banner {
+		padding: 10px 12px;
+		border-radius: var(--radius-sm);
+		background: var(--state-open-bg);
+		border: 1px solid color-mix(in srgb, var(--state-open) 35%, transparent);
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 4px;
+		font-size: 0.8rem;
+		color: var(--text-primary);
+	}
+
+	.booking-approved-banner p {
+		margin: 0;
+	}
+
+	.qr-scan-hint {
+		margin: 0;
+		font-size: 0.78rem;
 		font-weight: 600;
-		padding: 2px 4px;
+		color: var(--accent-terracotta);
 	}
 
 	.field-group input,

@@ -21,8 +21,13 @@ export async function load({ locals }) {
 			locals.user?.id_pengguna ?? null,
 			locals.user?.peran ?? null
 		);
+		const safeRooms = (snapshot.rooms ?? []).map((/** @type {Record<string, any>} */ room) => {
+			const { kunci_qr: _qrSecret, ...rest } = room;
+			return rest;
+		});
 		return {
 			...snapshot,
+			rooms: safeRooms,
 			dbError: ''
 		};
 	} catch (err) {
@@ -93,12 +98,13 @@ export const actions = {
 		}
 		const fd = await request.formData();
 		const id_ruang = parsePositiveInt(fd.get('id_ruang'));
-		if (!id_ruang) {
-			return fail(400, { error: 'ID ruang tidak valid.' });
+		const kode_qr = String(fd.get('kode_qr') ?? '').trim();
+		if (!id_ruang || !kode_qr) {
+			return fail(400, { error: 'Kode QR check-out ruang wajib diisi atau dipindai dari layar Staff TU.' });
 		}
 
 		try {
-			await checkOutRuang({ id_ruang, id_pengguna: locals.user.id_pengguna });
+			await checkOutRuang({ id_ruang, id_pengguna: locals.user.id_pengguna, kode_qr });
 			return { success: 'Check-out berhasil (+25 XP). Terima kasih telah menjaga ketertiban ruang.' };
 		} catch (err) {
 			return mapActionError(err, 'Gagal melakukan check-out.');

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import AxIcon, { type AxIconName } from '#lib/components/AxIcon.svelte';
+	import TuQrConsole from '#lib/components/lyfeeax/TuQrConsole.svelte';
 	import {
 		ALL_ROLES,
 		ROLE_LABELS,
@@ -50,6 +51,7 @@
 				{ id: 'ruang', label: 'Manajemen Ruang', icon: 'layers' },
 				{ id: 'krs', label: 'Jadwal Universal (KRS)', icon: 'graduation' },
 				{ id: 'jadwal', label: 'Persetujuan Jadwal', icon: 'clipboard-check' },
+				{ id: 'qr_kelas', label: 'QR Kelas Realtime', icon: 'qr' },
 				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas', icon: 'receipt' },
 				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas', icon: 'spark-check' }
 			];
@@ -57,6 +59,7 @@
 		if (data.user.peran === 'admin') {
 			return [
 				{ id: 'jadwal', label: 'Persetujuan Jadwal', icon: 'clipboard-check' },
+				{ id: 'qr_kelas', label: 'QR Kelas Realtime', icon: 'qr' },
 				{ id: 'sewa_tiket', label: 'Sewa & Tiket Fasilitas', icon: 'receipt' },
 				{ id: 'mahasiswa_pj', label: 'Penetapan PJ Kelas', icon: 'spark-check' }
 			];
@@ -1122,6 +1125,8 @@
 				{/if}
 			</section>
 		</div>
+	{:else if activeTab === 'qr_kelas' && facilityAdmin}
+		<TuQrConsole />
 	{/if}
 </div>
 

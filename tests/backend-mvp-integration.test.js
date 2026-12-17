@@ -15,9 +15,13 @@ import {
 	checkOutRuang,
 	getCampusSnapshot,
 	postingFeed,
+	rotateRoomQrSecret,
 	selesaikanTiketPerbaikan,
 	simpanUlasan
 } from '../src/lib/server/lyfeeax.js';
+import { generateRoomQrState } from '../src/lib/server/roomQr.js';
+import { GET as tuQrGet } from '../src/routes/api/tu/qr/+server.js';
+import { POST as tuQrRotatePost } from '../src/routes/api/tu/qr/rotate/+server.js';
 import { actions as registerActions } from '../src/routes/register/+page.server.js';
 import { actions as loginActions } from '../src/routes/login/+page.server.js';
 import { actions as bookingActions } from '../src/routes/booking/+page.server.js';
@@ -350,8 +354,9 @@ test('Backend MVP full integration against Neon PostgreSQL & SvelteKit handlers'
 		assert.ok(okDelete && 'success' in okDelete);
 	});
 
-	await t.test('QR Check-in/out & Sandbox Rental Payment are atomic and prevent double-XP race condition', async () => {
+	await t.test('QR Check-in/out enforces approved booking, realtime TU QR rotation, and atomic XP', async () => {
 		assert.ok(studentId);
+		assert.ok(managerId);
 		const getXp = async () => {
 			const [u] = await sql`SELECT xp FROM pengguna WHERE id_pengguna = ${studentId}`;
 			return Number(u.xp ?? 0);
@@ -359,46 +364,175 @@ test('Backend MVP full integration against Neon PostgreSQL & SvelteKit handlers'
 
 		const xpStart = await getXp();
 
+		// TU QR API strictly requires Staff TU / Superadmin role
+		const deniedTuQr = await tuQrGet({
+			url: new URL('http://localhost/api/tu/qr'),
+			locals: { user: { id_pengguna: studentId, peran: 'pj' } }
+		});
+		assert.equal(deniedTuQr.status, 403);
+
+		const allowedTuQr = await tuQrGet({
+			url: new URL(`http://localhost/api/tu/qr?id_ruang=${classRoom.id_ruang}`),
+			locals: { user: { id_pengguna: managerId, peran: 'admin' } }
+		});
+		assert.equal(allowedTuQr.status, 200);
+		const tuPayload = await allowedTuQr.json();
+		assert.equal(tuPayload.rooms.length, 1);
+		assert.equal('kunci_qr' in tuPayload.rooms[0], false, 'TU QR API must never leak raw kunci_qr');
+		const qrClassNow = tuPayload.rooms[0].qrPayload;
+
+		// 1. Check-in WITHOUT any booking in classRoom must fail with 403
 		await assert.rejects(
 			() =>
 				checkInRuang({
 					id_ruang: classRoom.id_ruang,
 					id_pengguna: studentId,
-					kode_qr: 'QR_PALSU',
-					status_pesan: 'Tes'
+					kode_qr: qrClassNow,
+					status_pesan: 'Tanpa Booking'
 				}),
-			/QR tidak cocok/i
+			(err) => /** @type {any} */ (err).statusCode === 403
 		);
 
+		// 2. Create PENDING booking (menunggu_dosen) within the active 30m pre-start window -> blocked (403) until approved
+		const startActive = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+		const endActive = new Date(Date.now() + 90 * 60 * 1000).toISOString();
+		const pendingBooking = await buatPeminjaman({
+			id_ruang: classRoom.id_ruang,
+			id_kelas: null,
+			id_pemohon: studentId,
+			peran: 'pj',
+			jenis: 'tambahan',
+			waktu_mulai: startActive,
+			waktu_selesai: endActive,
+			jumlah_mahasiswa: 15,
+			catatan: 'TDD Pending QR Gate'
+		});
+		createdBookingIds.push(pendingBooking.id_peminjaman);
+
+		await assert.rejects(
+			() =>
+				checkInRuang({
+					id_ruang: classRoom.id_ruang,
+					id_pengguna: studentId,
+					kode_qr: qrClassNow,
+					status_pesan: 'Masih Pending'
+				}),
+			/menunggu persetujuan/i
+		);
+
+		// 3. Approve booking -> static kunci_qr or wrong token still rejected (400)
+		await ubahStatusPeminjaman(pendingBooking.id_peminjaman, 'disetujui');
+		await assert.rejects(
+			() =>
+				checkInRuang({
+					id_ruang: classRoom.id_ruang,
+					id_pengguna: studentId,
+					kode_qr: classRoom.kunci_qr,
+					status_pesan: 'Pakai Kunci Statis'
+				}),
+			/tidak valid|kedaluwarsa/i
+		);
+
+		// 4. Valid realtime QR + approved active booking succeeds (+15 XP) & marks booking 'dipakai'
 		await checkInRuang({
 			id_ruang: classRoom.id_ruang,
 			id_pengguna: studentId,
-			kode_qr: classRoom.kunci_qr,
+			kode_qr: qrClassNow,
 			status_pesan: 'TDD Check-in 1'
 		});
 		assert.equal(await getXp(), xpStart + 15);
+		const [b1State] = await sql`SELECT status FROM peminjaman WHERE id_peminjaman = ${pendingBooking.id_peminjaman}`;
+		assert.equal(b1State.status, 'dipakai');
 
-		// Check-in to another room closes prior active presence automatically
-		await checkInRuang({
+		// 5. Book & approve altRoom, then check-in closes prior presence atomically
+		const altBooking = await buatPeminjaman({
 			id_ruang: altRoom.id_ruang,
-			id_pengguna: studentId,
-			kode_qr: altRoom.kunci_qr,
-			status_pesan: 'TDD Pindah Ruang'
+			id_kelas: null,
+			id_pemohon: studentId,
+			peran: 'pj',
+			jenis: 'tambahan',
+			waktu_mulai: startActive,
+			waktu_selesai: endActive,
+			jumlah_mahasiswa: 15,
+			catatan: 'TDD Alt Room QR'
 		});
-		const activeRows = await sql`
-			SELECT id_ruang FROM kehadiran_ruang
-			WHERE id_pengguna = ${studentId} AND waktu_keluar IS NULL
-		`;
-		assert.equal(activeRows.length, 1);
-		assert.equal(activeRows[0].id_ruang, altRoom.id_ruang);
+		createdBookingIds.push(altBooking.id_peminjaman);
+		await ubahStatusPeminjaman(altBooking.id_peminjaman, 'disetujui');
 
-		await checkOutRuang({ id_ruang: altRoom.id_ruang, id_pengguna: studentId });
-		await assert.rejects(
-			() => checkOutRuang({ id_ruang: altRoom.id_ruang, id_pengguna: studentId }),
-			/belum check-in/i
-		);
-		const xpAfterQr = await getXp();
-		assert.equal(xpAfterQr, xpStart + 15 + 15 + 25);
+		const origAltKey = altRoom.kunci_qr;
+		let xpAfterQr = 0;
+		try {
+			const qrAltOld = generateRoomQrState(altRoom).qrPayload;
+
+			// Staff TU rotating secret via API invalidates previous QR immediately
+			const rotateRes = await tuQrRotatePost({
+				request: new Request('http://localhost/api/tu/qr/rotate', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ id_ruang: altRoom.id_ruang })
+				}),
+				locals: { user: { id_pengguna: managerId, peran: 'admin' } }
+			});
+			assert.equal(rotateRes.status, 200);
+			const rotatedBody = await rotateRes.json();
+			const qrAltFresh = rotatedBody.rooms[0].qrPayload;
+			assert.notEqual(qrAltFresh, qrAltOld);
+
+			await assert.rejects(
+				() =>
+					checkInRuang({
+						id_ruang: altRoom.id_ruang,
+						id_pengguna: studentId,
+						kode_qr: qrAltOld,
+						status_pesan: 'QR Lama'
+					}),
+				/tidak valid|kedaluwarsa/i
+			);
+
+			await checkInRuang({
+				id_ruang: altRoom.id_ruang,
+				id_pengguna: studentId,
+				kode_qr: qrAltFresh,
+				status_pesan: 'TDD Pindah Ruang'
+			});
+
+			const activeRows = await sql`
+				SELECT id_ruang FROM kehadiran_ruang
+				WHERE id_pengguna = ${studentId} AND waktu_keluar IS NULL
+			`;
+			assert.equal(activeRows.length, 1);
+			assert.equal(activeRows[0].id_ruang, altRoom.id_ruang);
+
+			// Invalid QR check-out rejected, valid rotated QR check-out succeeds (+25 XP)
+			await assert.rejects(
+				() => checkOutRuang({ id_ruang: altRoom.id_ruang, id_pengguna: studentId, kode_qr: 'SALAH1' }),
+				/tidak valid|kedaluwarsa/i
+			);
+			await checkOutRuang({
+				id_ruang: altRoom.id_ruang,
+				id_pengguna: studentId,
+				kode_qr: qrAltFresh
+			});
+			const [altStateAfter] = await sql`SELECT status FROM peminjaman WHERE id_peminjaman = ${altBooking.id_peminjaman}`;
+			assert.equal(altStateAfter.status, 'selesai');
+
+			await assert.rejects(
+				() =>
+					checkOutRuang({
+						id_ruang: altRoom.id_ruang,
+						id_pengguna: studentId,
+						kode_qr: qrAltFresh
+					}),
+				/belum check-in/i
+			);
+			xpAfterQr = await getXp();
+			assert.equal(xpAfterQr, xpStart + 15 + 15 + 25);
+		} finally {
+			await sql`UPDATE ruang SET kunci_qr = ${origAltKey} WHERE id_ruang = ${altRoom.id_ruang}`;
+		}
+
+		// Check rotateRoomQrSecret export exists
+		assert.equal(typeof rotateRoomQrSecret, 'function');
 
 		// Invalid payment method rejected 400
 		await assert.rejects(
