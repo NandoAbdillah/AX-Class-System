@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { canBookClass } from '#lib/roles.js';
+	import ProdiBadge from '#lib/components/ProdiBadge.svelte';
 	import FloorDiorama3D, { type TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import AvatarCustomizerModal from '#lib/components/lyfeeax/AvatarCustomizerModal.svelte';
@@ -910,11 +911,11 @@
 														{data.user?.peran === 'pj' ? 'Mata Kuliah & Kelas Anda' : 'Mata Kuliah (Opsional)'}
 													</label>
 													<p class="scope-hint">
-														Prodi: <strong>{data.user?.prodi || 'Belum diatur'}</strong>
+														<ProdiBadge prodi={data.user?.prodi} size={16} />
 														{#if data.user?.kelas_asal}
-															· Kelas: <strong>{data.user.kelas_asal}</strong>
+															<span>· Kelas: <strong>{data.user.kelas_asal}</strong></span>
 														{:else}
-															· <a href="/profil">Atur kelas di Profil</a>
+															<span>· <a href="/profil">Atur kelas di Profil</a></span>
 														{/if}
 													</p>
 													<select id="bk-kelas" name="id_kelas" required={data.user?.peran === 'pj'}>

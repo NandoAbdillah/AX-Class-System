@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { JTIF_LOGO, UNESA_LOGO } from '#lib/prodiLogos.js';
 	import FormField from '#lib/components/FormField.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 
@@ -17,6 +18,11 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="login-title">
+		<div class="auth-crests">
+			<img src={UNESA_LOGO} alt="Logo UNESA" width="26" height="28" data-a11y-keep="true" />
+			<img src={JTIF_LOGO} alt="Logo JTIF" width="26" height="25" data-a11y-keep="true" />
+			<span class="auth-crests__label font-mono">JTIF UNESA · GEDUNG A10</span>
+		</div>
 		<h1 id="login-title" class="auth-title-row">
 			<AxIcon name="login" size={20} />
 			<span>Masuk ke LyfeeAX</span>
@@ -213,5 +219,25 @@
 		flex: 1;
 		height: 1px;
 		background: var(--border-subtle);
+	}
+
+	.auth-crests {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+
+	.auth-crests img {
+		width: 26px;
+		height: 26px;
+		object-fit: contain;
+	}
+
+	.auth-crests__label {
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--text-muted);
+		letter-spacing: 0.06em;
 	}
 </style>

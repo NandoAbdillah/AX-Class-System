@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { ROLE_LABELS, canBookClass, isFacilityAdminRole, isManagerRole } from '#lib/roles.js';
+	import ProdiBadge from '#lib/components/ProdiBadge.svelte';
 	import FormField from '#lib/components/FormField.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 
@@ -202,10 +203,10 @@
 								: 'Mata Kuliah / Kelas (Opsional)'}
 						</label>
 						<p class="scope-chip">
-							<span>
-								Prodi: <strong>{data.user?.prodi || 'Belum diatur'}</strong>
+							<span class="scope-chip__identity">
+								<ProdiBadge prodi={data.user?.prodi} size={18} />
 								{#if data.user?.kelas_asal}
-									· Kelas: <strong>{data.user.kelas_asal}</strong>
+									<span>· Kelas: <strong>{data.user.kelas_asal}</strong></span>
 								{/if}
 							</span>
 							{#if !data.user?.kelas_asal}
@@ -580,6 +581,9 @@
 								</p>
 								<p class="item-user">
 									Pemohon: <strong>{item.nama_pemohon ?? 'Tidak tercatat'}</strong> ({item.jenis})
+									{#if item.prodi_kelas || item.prodi_pemohon}
+										· <ProdiBadge prodi={item.prodi_kelas || item.prodi_pemohon} size={15} short compact />
+									{/if}
 									{#if item.nama_matkul}
 										· {item.nama_matkul} ({item.nama_kelas})
 									{/if}
@@ -963,6 +967,13 @@
 		color: var(--brand-cobalt);
 		font-weight: 600;
 		text-decoration: underline;
+	}
+
+	.scope-chip__identity {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		flex-wrap: wrap;
 	}
 
 	@media (max-width: 900px) {

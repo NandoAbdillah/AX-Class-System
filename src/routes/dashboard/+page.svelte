@@ -2,7 +2,9 @@
 	import { enhance } from '$app/forms';
 	import AxIcon, { type AxIconName } from '#lib/components/AxIcon.svelte';
 	import TuQrConsole from '#lib/components/lyfeeax/TuQrConsole.svelte';
+	import ProdiBadge from '#lib/components/ProdiBadge.svelte';
 	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
+	import { JTIF_LOGO, PRODI_LOGOS } from '#lib/prodiLogos.js';
 	import {
 		ALL_ROLES,
 		ROLE_LABELS,
@@ -953,7 +955,10 @@
 			<section class="panel-card dosen-scope-card" aria-labelledby="dosen-scope-heading">
 				<div class="panel-head">
 					<div>
-						<h2 id="dosen-scope-heading">Cakupan Prodi &amp; Mata Kuliah yang Dipantau</h2>
+						<h2 id="dosen-scope-heading" class="heading-with-crest">
+							<img src={JTIF_LOGO} alt="Logo JTIF" width="22" height="21" loading="lazy" decoding="async" data-a11y-keep="true" />
+							<span>Cakupan Prodi &amp; Mata Kuliah yang Dipantau</span>
+						</h2>
 						<p class="panel-desc">
 							Dosen dapat mengajar hingga 3 prodi sekaligus. Daftar booking di bawah disaring sesuai prodi dan mata kuliah terpilih (mode testing: seluruh prodi &amp; matkul aktif).
 						</p>
@@ -970,6 +975,15 @@
 									value={item}
 									checked={dosenProdiAjar.includes(item)}
 									onchange={() => toggleDosenProdi(item)}
+								/>
+								<img
+									src={PRODI_LOGOS[item]}
+									alt={`Logo ${item}`}
+									width="20"
+									height="20"
+									loading="lazy"
+									decoding="async"
+									data-a11y-keep="true"
 								/>
 								<span>{PRODI_SHORT[item]} · {item}</span>
 							</label>
@@ -998,6 +1012,17 @@
 										checked={dosenMatkulAjar.includes(mk.kode_matkul)}
 										onchange={() => toggleDosenMatkul(mk.kode_matkul)}
 									/>
+									{#if PRODI_LOGOS[mk.prodi]}
+										<img
+											src={PRODI_LOGOS[mk.prodi]}
+											alt={`Logo ${mk.prodi}`}
+											width="18"
+											height="18"
+											loading="lazy"
+											decoding="async"
+											data-a11y-keep="true"
+										/>
+									{/if}
 									<span>
 										<strong class="font-mono">{mk.kode_matkul}</strong> · {mk.nama_matkul} ({PRODI_SHORT[mk.prodi] ?? mk.prodi})
 									</span>
@@ -1053,7 +1078,7 @@
 									<span class="pill pill--{item.status}">{formatBookingStatus(item.status)}</span>
 									{#if item.prodi_kelas || item.prodi_pemohon}
 										<span class="pill">
-											{PRODI_SHORT[item.prodi_kelas || item.prodi_pemohon] ?? (item.prodi_kelas || item.prodi_pemohon)}
+											<ProdiBadge prodi={item.prodi_kelas || item.prodi_pemohon} size={15} short compact />
 										</span>
 									{/if}
 								</div>
@@ -1135,7 +1160,9 @@
 							<div class="item-main">
 								<div class="item-badges">
 									<span class="pill pill--{s.peran}">{ROLE_LABELS[s.peran] ?? s.peran}</span>
-									<span class="sub-mono font-mono">{s.prodi || 'UNESA'}</span>
+									<span class="sub-mono font-mono">
+										<ProdiBadge prodi={s.prodi || 'UNESA'} size={15} compact />
+									</span>
 								</div>
 								<h3>{s.nama_lengkap}</h3>
 								<p class="item-meta font-mono">{s.email}</p>
@@ -1879,6 +1906,20 @@
 		width: 18px;
 		height: 18px;
 		accent-color: var(--brand-cobalt);
+		flex-shrink: 0;
+	}
+
+	.heading-with-crest {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.heading-with-crest img,
+	.scope-check-pill img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
 		flex-shrink: 0;
 	}
 

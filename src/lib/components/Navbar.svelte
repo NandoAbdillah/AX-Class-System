@@ -1,11 +1,12 @@
 <script>
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
+	import { PRODI_SHORT, resolveDosenProdiList } from '#lib/prodi.js';
+	import { JTIF_LOGO, UNESA_LOGO, getProdiLogo } from '#lib/prodiLogos.js';
 	import { ROLE_LABELS, dashboardLabelForRole, isManagerRole } from '#lib/roles.js';
 	import { campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
-	import unesaLogo from '#lib/assets/thumbs/unesa-sm.webp';
 
 	let { user = null } = $props();
 	let menuOpen = $state(false);
@@ -109,10 +110,14 @@
 
 	<nav class="navbar container" aria-label="Navigasi utama LyfeeAX">
 		<a href="/" class="brand" onclick={closeMenu}>
-			<img src={unesaLogo} alt="Logo UNESA" width="36" height="39" data-a11y-keep="true" />
+			<span class="brand-crests">
+				<img src={UNESA_LOGO} alt="Logo UNESA" width="32" height="35" data-a11y-keep="true" />
+				<span class="brand-divider" aria-hidden="true"></span>
+				<img src={JTIF_LOGO} alt="Logo JTIF UNESA" width="32" height="31" data-a11y-keep="true" />
+			</span>
 			<span class="brand-text">
 				<strong class="brand-name">LyfeeAX</strong>
-				<span class="brand-sub">Gedung A10, Teknik Informatika UNESA</span>
+				<span class="brand-sub">Gedung A10 · JTIF UNESA</span>
 			</span>
 		</a>
 
@@ -204,6 +209,23 @@
 									<div class="profile-dropdown__badges">
 										<span class="user-role">{ROLE_LABELS[user.peran] ?? user.peran}</span>
 										<span class="user-xp font-mono">{user.xp ?? 0} XP</span>
+										{#if user.peran === 'dosen'}
+											<span class="user-prodi-tag">
+												<img src={JTIF_LOGO} alt="Logo JTIF" width="14" height="14" data-a11y-keep="true" />
+												<span>{resolveDosenProdiList(user).map((p) => PRODI_SHORT[p] ?? p).join(' · ')}</span>
+											</span>
+										{:else if getProdiLogo(user.prodi)}
+											<span class="user-prodi-tag">
+												<img
+													src={getProdiLogo(user.prodi)}
+													alt={`Logo ${user.prodi}`}
+													width="14"
+													height="14"
+													data-a11y-keep="true"
+												/>
+												<span>{PRODI_SHORT[user.prodi] ?? user.prodi}</span>
+											</span>
+										{/if}
 									</div>
 								</div>
 							</div>
@@ -378,11 +400,25 @@
 		min-width: 0;
 	}
 
-	.brand img {
-		width: 36px;
-		height: 36px;
+	.brand-crests {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		flex-shrink: 0;
+	}
+
+	.brand-crests img {
+		width: 30px;
+		height: 30px;
 		object-fit: contain;
 		flex-shrink: 0;
+	}
+
+	.brand-divider {
+		width: 1px;
+		height: 22px;
+		background-color: var(--border-strong);
+		opacity: 0.65;
 	}
 
 	.brand-text {
@@ -653,6 +689,26 @@
 		color: var(--accent-terracotta);
 		font-size: 0.72rem;
 		font-weight: 600;
+	}
+
+	.user-prodi-tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 7px;
+		border-radius: 999px;
+		border: 1px solid var(--border-subtle);
+		background-color: var(--bg-sunken);
+		color: var(--text-secondary);
+		font-size: 0.71rem;
+		font-weight: 700;
+	}
+
+	.user-prodi-tag img {
+		width: 14px;
+		height: 14px;
+		object-fit: contain;
+		display: block;
 	}
 
 	.mobile-controls {

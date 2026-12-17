@@ -3,6 +3,8 @@
 	import { goto } from '$app/navigation';
 	import type { TwinRoom } from '#lib/components/lyfeeax/FloorDiorama3D.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
+	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
+	import { JTIF_LOGO, PRODI_LOGOS } from '#lib/prodiLogos.js';
 	import { AVATAR_PRESETS, campusUi } from '#lib/stores/campusUi.svelte.ts';
 	import type { FloorKey } from '#lib/studio/data/a10FloorPlans.ts';
 	import heroDioramaDark from '#lib/assets/hero-diorama-dark.webp';
@@ -580,7 +582,25 @@
 							vector-effect="non-scaling-stroke"
 						/>
 					</svg>
-					<span class="hero-bracket-text">TEKNIK INFORMATIKA UNESA</span>
+					<span class="hero-bracket-content">
+						<img src={JTIF_LOGO} alt="Logo JTIF UNESA" width="20" height="19" data-a11y-keep="true" />
+						<span class="hero-bracket-text">JURUSAN TEKNIK INFORMATIKA · JTIF</span>
+					</span>
+				</div>
+
+				<div class="hero-prodi-strip gsap-hero-item" aria-label="Program studi di bawah Jurusan Teknik Informatika">
+					{#each OFFICIAL_PRODI as prodi (prodi)}
+						<span class="hero-prodi-pill" title={prodi}>
+							<img
+								src={PRODI_LOGOS[prodi]}
+								alt={`Logo ${prodi}`}
+								width="18"
+								height="18"
+								data-a11y-keep="true"
+							/>
+							<span class="font-mono">{PRODI_SHORT[prodi]}</span>
+						</span>
+					{/each}
 				</div>
 
 				<p class="hero-lead gsap-hero-item">
@@ -1299,9 +1319,52 @@
 		pointer-events: none;
 	}
 
+	.hero-bracket-content {
+		position: relative;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.hero-bracket-content img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+		flex-shrink: 0;
+	}
+
 	.hero-bracket-text {
 		position: relative;
 		z-index: 1;
+	}
+
+	.hero-prodi-strip {
+		display: inline-flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-top: 2px;
+	}
+
+	.hero-prodi-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 4px 9px;
+		border-radius: 999px;
+		border: 1px solid var(--border-subtle);
+		background-color: var(--bg-surface);
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--text-secondary);
+	}
+
+	.hero-prodi-pill img {
+		width: 18px;
+		height: 18px;
+		object-fit: contain;
+		display: block;
 	}
 
 	.hero-lead {

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
+	import { JTIF_LOGO, PRODI_LOGOS } from '#lib/prodiLogos.js';
+	import ProdiBadge from '#lib/components/ProdiBadge.svelte';
 	import FormField from '#lib/components/FormField.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import { ROLE_LABELS, defaultHomeForRole } from '#lib/roles.js';
@@ -110,13 +112,17 @@
 					<span>{data.profile.email}</span>
 					<span aria-hidden="true">·</span>
 					{#if data.profile.peran === 'dosen'}
-						<span>
-							Prodi Diajar: {(data.profile.prodi_ajar ?? []).map((p: string) => PRODI_SHORT[p] ?? p).join(', ')}
+						<span class="dosen-prodi-summary">
+							<img src={JTIF_LOGO} alt="Logo JTIF" width="16" height="16" data-a11y-keep="true" />
+							<span>
+								Prodi Diajar: {(data.profile.prodi_ajar ?? []).map((p: string) => PRODI_SHORT[p] ?? p).join(', ')}
+							</span>
 						</span>
 					{:else}
-						<span>
-							{data.profile.prodi}{data.profile.kelas_asal ? ` · Kelas ${data.profile.kelas_asal}` : ''}
-						</span>
+						<ProdiBadge prodi={data.profile.prodi} size={18} />
+						{#if data.profile.kelas_asal}
+							<span>· Kelas {data.profile.kelas_asal}</span>
+						{/if}
 					{/if}
 				</p>
 			</div>
@@ -319,6 +325,15 @@
 								checked={dosenProdiAjar.includes(item)}
 								onchange={() => toggleDosenProdi(item)}
 							/>
+							<img
+								src={PRODI_LOGOS[item]}
+								alt={`Logo ${item}`}
+								width="20"
+								height="20"
+								loading="lazy"
+								decoding="async"
+								data-a11y-keep="true"
+							/>
 							<span>{PRODI_SHORT[item]} · {item}</span>
 						</label>
 					{/each}
@@ -346,6 +361,17 @@
 									checked={dosenMatkulAjar.includes(mk.kode_matkul)}
 									onchange={() => toggleDosenMatkul(mk.kode_matkul)}
 								/>
+								{#if PRODI_LOGOS[mk.prodi]}
+									<img
+										src={PRODI_LOGOS[mk.prodi]}
+										alt={`Logo ${mk.prodi}`}
+										width="18"
+										height="18"
+										loading="lazy"
+										decoding="async"
+										data-a11y-keep="true"
+									/>
+								{/if}
 								<span>
 									<strong>{mk.kode_matkul}</strong> · {mk.nama_matkul} ({PRODI_SHORT[mk.prodi] ?? mk.prodi})
 								</span>
@@ -387,7 +413,10 @@
 			>
 				<div class="academic-row">
 					<div class="select-field">
-						<label for="profil-prodi">Program Studi (1 Pilihan)</label>
+						<div class="select-label-row">
+							<label for="profil-prodi">Program Studi (1 Pilihan)</label>
+							<ProdiBadge prodi={academicProdi} size={18} short />
+						</div>
 						<select id="profil-prodi" name="profil-prodi" bind:value={academicProdi} required>
 							{#each OFFICIAL_PRODI as item (item)}
 								<option value={item}>{item}</option>
@@ -818,6 +847,27 @@
 		height: 18px;
 		accent-color: var(--brand-cobalt);
 		flex-shrink: 0;
+	}
+
+	.toggle-chip img,
+	.dosen-prodi-summary img {
+		width: 20px;
+		height: 20px;
+		object-fit: contain;
+		flex-shrink: 0;
+	}
+
+	.dosen-prodi-summary {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.select-label-row {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 	}
 
 	@media (max-width: 680px) {

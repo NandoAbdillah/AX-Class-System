@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
+	import { JTIF_LOGO, PRODI_LOGOS, UNESA_LOGO } from '#lib/prodiLogos.js';
+	import ProdiBadge from '#lib/components/ProdiBadge.svelte';
 	import FormField from '#lib/components/FormField.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 
@@ -43,6 +45,11 @@
 
 <div class="auth-wrap">
 	<section class="auth-card" aria-labelledby="register-title">
+		<div class="auth-crests">
+			<img src={UNESA_LOGO} alt="Logo UNESA" width="26" height="28" data-a11y-keep="true" />
+			<img src={JTIF_LOGO} alt="Logo JTIF" width="26" height="25" data-a11y-keep="true" />
+			<span class="auth-crests__label font-mono">JTIF UNESA · GEDUNG A10</span>
+		</div>
 		<h1 id="register-title" class="auth-title-row">
 			<AxIcon name="user-plus" size={20} />
 			<span>Daftar Akun Warga A10</span>
@@ -149,6 +156,15 @@
 									checked={dosenProdi.includes(item)}
 									onchange={() => toggleDosenProdi(item)}
 								/>
+								<img
+									src={PRODI_LOGOS[item]}
+									alt={`Logo ${item}`}
+									width="22"
+									height="22"
+									loading="lazy"
+									decoding="async"
+									data-a11y-keep="true"
+								/>
 								<span>{PRODI_SHORT[item]} - {item}</span>
 							</label>
 						{/each}
@@ -156,7 +172,10 @@
 				</fieldset>
 			{:else}
 				<div class="field">
-					<label for="reg-prodi">Program Studi (Pilih 1 Prodi)</label>
+					<div class="field-head-inline">
+						<label for="reg-prodi">Program Studi (Pilih 1 Prodi)</label>
+						<ProdiBadge prodi={prodi} size={20} short />
+					</div>
 					<select id="reg-prodi" name="reg-prodi" bind:value={prodi} required>
 						{#each OFFICIAL_PRODI as item (item)}
 							<option value={item}>{item}</option>
@@ -345,5 +364,39 @@
 		width: 18px;
 		height: 18px;
 		accent-color: var(--brand-cobalt);
+	}
+
+	.prodi-check img {
+		width: 22px;
+		height: 22px;
+		object-fit: contain;
+		flex-shrink: 0;
+	}
+
+	.auth-crests {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		margin-bottom: 10px;
+	}
+
+	.auth-crests img {
+		width: 26px;
+		height: 26px;
+		object-fit: contain;
+	}
+
+	.auth-crests__label {
+		font-size: 0.72rem;
+		font-weight: 700;
+		color: var(--text-muted);
+		letter-spacing: 0.06em;
+	}
+
+	.field-head-inline {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
 	}
 </style>
