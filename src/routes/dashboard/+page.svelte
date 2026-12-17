@@ -30,7 +30,7 @@
 	let krsNamaKelas = $state('');
 	let krsAngkatan = $state('2025');
 	let krsSemester = $state('2026/2027-Ganjil');
-	let krsProdi = $state('Teknik Informatika');
+	let krsProdi = $state('S1 Teknik Informatika');
 	let krsSks = $state('3');
 	let krsRuangId = $state('');
 	let krsHari = $state('1');
@@ -232,7 +232,15 @@
 		krsNamaKelas = String(row.nama_kelas ?? '');
 		krsAngkatan = String(row.angkatan ?? '2025');
 		krsSemester = String(row.semester ?? '2026/2027-Ganjil');
-		krsProdi = String(row.prodi ?? 'Teknik Informatika');
+		const rawProdi = String(row.prodi ?? '').trim();
+		const normalizedProdi = rawProdi.startsWith('S1 ') ? rawProdi : `S1 ${rawProdi}`;
+		krsProdi = [
+			'S1 Sistem Informasi',
+			'S1 Teknik Informatika',
+			'S1 Pendidikan Teknologi Informasi'
+		].includes(normalizedProdi)
+			? normalizedProdi
+			: 'S1 Teknik Informatika';
 		krsSks = String(row.sks ?? '3');
 		krsRuangId = row.id_ruang_tetap ? String(row.id_ruang_tetap) : '';
 		krsHari = row.hari_jadwal ? String(row.hari_jadwal) : '1';
@@ -684,11 +692,9 @@
 						<label>
 							<span>Program Studi</span>
 							<select name="prodi" bind:value={krsProdi} required>
-								<option value="Teknik Informatika">S1 Teknik Informatika</option>
-								<option value="Pendidikan Teknologi Informasi">S1 Pendidikan Teknologi Informasi</option>
-								<option value="Sistem Informasi">S1 Sistem Informasi</option>
-								<option value="Sains Data">S1 Sains Data</option>
-								<option value="Manajemen Informatika">D4 Manajemen Informatika</option>
+								<option value="S1 Sistem Informasi">S1 Sistem Informasi</option>
+								<option value="S1 Teknik Informatika">S1 Teknik Informatika</option>
+								<option value="S1 Pendidikan Teknologi Informasi">S1 Pendidikan Teknologi Informasi</option>
 							</select>
 						</label>
 
