@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
 	import FormField from '#lib/components/FormField.svelte';
 	import AxIcon from '#lib/components/AxIcon.svelte';
 
@@ -7,10 +8,33 @@
 
 	let nama = $state('');
 	let email = $state('');
-	let prodi = $state('Teknik Informatika');
+	let peran = $state('mahasiswa');
+	let prodi = $state<string>(OFFICIAL_PRODI[0]);
+	let kelasAsal = $state('');
+	let dosenProdi = $state<string[]>([...OFFICIAL_PRODI]);
 	let password = $state('');
 	let ulangiPassword = $state('');
 	let loading = $state(false);
+
+	const filteredKelas = $derived(
+		(data.kelasOptions ?? []).filter((k: { prodi: string; nama_kelas: string }) => k.prodi === prodi)
+	);
+
+	$effect(() => {
+		if (!filteredKelas.some((k: { nama_kelas: string }) => k.nama_kelas === kelasAsal)) {
+			kelasAsal = filteredKelas[0]?.nama_kelas ?? '';
+		}
+	});
+
+	function toggleDosenProdi(item: string) {
+		if (dosenProdi.includes(item)) {
+			if (dosenProdi.length > 1) {
+				dosenProdi = dosenProdi.filter((p) => p !== item);
+			}
+		} else {
+			dosenProdi = [...dosenProdi, item];
+		}
+	}
 </script>
 
 <svelte:head>
@@ -101,7 +125,7 @@
 
 			<div class="field">
 				<label for="peran">Peran di Gedung A10</label>
-				<select id="peran" name="peran">
+				<select id="peran" name="peran" bind:value={peran}>
 					<option value="mahasiswa">Mahasiswa / Penyewa Ruang</option>
 					<option value="pj">Penanggung Jawab (PJ) Kelas</option>
 					<option value="dosen">Pengelola (Dosen Pengampu)</option>
@@ -109,14 +133,51 @@
 				</select>
 			</div>
 
-			<FormField
-				id="reg-prodi"
-				label="Program Studi / Unit"
-				autocomplete="organization"
-				bind:value={prodi}
-				placeholder="Teknik Informatika"
-				required
-			/>
+			{#if peran === 'dosen'}
+				<fieldset class="scope-box">
+					<legend>Program Studi yang Diajar (1-3 Prodi)</legend>
+					<p class="scope-hint">
+						Default mode testing: seluruh 3 prodi aktif dan semua matkul dipantau. Anda bisa menyesuaikan nanti di Dashboard.
+					</p>
+					<div class="prodi-check-list">
+						{#each OFFICIAL_PRODI as item (item)}
+							<label class="prodi-check">
+								<input
+									type="checkbox"
+									name="reg-prodi-ajar"
+									value={item}
+									checked={dosenProdi.includes(item)}
+									onchange={() => toggleDosenProdi(item)}
+								/>
+								<span>{PRODI_SHORT[item]} - {item}</span>
+							</label>
+						{/each}
+					</div>
+				</fieldset>
+			{:else}
+				<div class="field">
+					<label for="reg-prodi">Program Studi (Pilih 1 Prodi)</label>
+					<select id="reg-prodi" name="reg-prodi" bind:value={prodi} required>
+						{#each OFFICIAL_PRODI as item (item)}
+							<option value={item}>{item}</option>
+						{/each}
+					</select>
+				</div>
+
+				{#if peran === 'mahasiswa' || peran === 'pj'}
+					<div class="field">
+						<label for="reg-kelas-asal">Kelas Asal ({PRODI_SHORT[prodi]})</label>
+						<select id="reg-kelas-asal" name="reg-kelas-asal" bind:value={kelasAsal} required>
+							{#each filteredKelas as k (k.nama_kelas)}
+								<option value={k.nama_kelas}>{k.nama_kelas}</option>
+							{/each}
+						</select>
+						<p class="scope-hint">
+							Mahasiswa/PJ hanya dapat mengajukan booking untuk kelas ini pada prodi {prodi}.
+						</p>
+					</div>
+				{/if}
+			{/if}
 
 			<FormField
 				id="reg-password"
@@ -234,5 +295,55 @@
 		flex: 1;
 		height: 1px;
 		background: var(--border-subtle);
+	}
+
+	.scope-box {
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		padding: 12px 14px;
+		background: var(--bg-sunken);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+
+	.scope-box legend {
+		padding: 0 6px;
+		font-size: 0.84rem;
+		font-weight: 700;
+		color: var(--text-secondary);
+	}
+
+	.scope-hint {
+		font-size: 0.78rem;
+		color: var(--text-muted);
+		line-height: 1.4;
+		margin: 0;
+	}
+
+	.prodi-check-list {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.prodi-check {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		padding: 6px 10px;
+		border-radius: var(--radius-xs);
+		background: var(--bg-surface);
+		border: 1px solid var(--border-subtle);
+		font-size: 0.88rem;
+		color: var(--text-primary);
+		cursor: pointer;
+	}
+
+	.prodi-check input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--brand-cobalt);
 	}
 </style>

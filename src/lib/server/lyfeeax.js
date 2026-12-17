@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { sql } from './db.js';
+import { normalizeProdi } from '#lib/prodi.js';
 import { isFacilityAdminRole } from '#lib/roles.js';
 import {
 	createHttpError,
@@ -264,10 +265,10 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 		`,
 		getInvoicesAndTickets(currentUserId, currentRole),
 		sql`
-			SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas
+			SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas, prodi, id_dosen
 			FROM kelas_matkul
 			WHERE aktif = TRUE
-			ORDER BY kode_matkul ASC
+			ORDER BY prodi ASC, nama_kelas ASC, kode_matkul ASC
 		`
 	]);
 
@@ -313,6 +314,10 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 		.sort((a, b) => b.avg_rating - a.avg_rating || b.jumlah_ulasan - a.jumlah_ulasan)
 		.slice(0, 4);
 
+	const kelasRows = /** @type {Array<Record<string, any>>} */ (
+		/** @type {unknown} */ (kelasList)
+	);
+
 	return {
 		rooms: enrichedRooms,
 		feed,
@@ -321,7 +326,9 @@ export async function getCampusSnapshot(currentUserId = null, currentRole = null
 		todayBookings,
 		invoices,
 		tickets,
-		kelas: kelasList
+		kelas: /** @type {Array<Record<string, any>>} */ (
+			kelasRows.map((k) => ({ ...k, prodi: normalizeProdi(k.prodi) || k.prodi }))
+		)
 	};
 }
 

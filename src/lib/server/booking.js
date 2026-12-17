@@ -1,4 +1,12 @@
 import { sql } from './db.js';
+import {
+	OFFICIAL_PRODI,
+	canDosenMonitorBooking,
+	canStudentBookKelas,
+	normalizeMatkulList,
+	normalizeProdi,
+	normalizeProdiList
+} from '#lib/prodi.js';
 import { ALL_ROLES, canBookClass, isManagerRole } from '#lib/roles.js';
 import { createHttpError, isRoomBookableForClass, parsePositiveInt } from './validators.js';
 
@@ -20,39 +28,130 @@ export async function getDaftarPengguna() {
 	`;
 }
 
+/** @returns {Promise<Array<Record<string, any>>>} */
 export async function getDaftarKelas() {
-	return await sql`
-		SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas
-		FROM kelas_matkul
-		WHERE aktif = TRUE
-		ORDER BY kode_matkul ASC
-	`;
+	const rows = /** @type {Array<Record<string, any>>} */ (
+		/** @type {unknown} */ (
+			await sql`
+				SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas, prodi, id_dosen
+				FROM kelas_matkul
+				WHERE aktif = TRUE
+				ORDER BY prodi ASC, nama_kelas ASC, kode_matkul ASC
+			`
+		)
+	);
+	return /** @type {Array<Record<string, any>>} */ (
+		rows.map((row) => ({
+			...row,
+			prodi: normalizeProdi(row.prodi) || row.prodi
+		}))
+	);
 }
 
+export async function getKatalogKelasDanMatkul() {
+	const rows = await sql`
+		SELECT kode_matkul, nama_matkul, nama_kelas, prodi
+		FROM kelas_matkul
+		WHERE aktif = TRUE
+		ORDER BY prodi ASC, nama_kelas ASC, kode_matkul ASC
+	`;
+
+	const kelasMap = new Map();
+	const matkulMap = new Map();
+
+	for (const row of rows) {
+		const prodi = normalizeProdi(row.prodi) || String(row.prodi ?? '').trim();
+		const namaKelas = String(row.nama_kelas ?? '').trim();
+		const kodeMatkul = String(row.kode_matkul ?? '').trim().toUpperCase();
+		const namaMatkul = String(row.nama_matkul ?? '').trim();
+
+		if (prodi && namaKelas) {
+			const kelasKey = `${prodi}::${namaKelas.toLowerCase()}`;
+			if (!kelasMap.has(kelasKey)) {
+				kelasMap.set(kelasKey, { nama_kelas: namaKelas, prodi });
+			}
+		}
+		if (prodi && kodeMatkul) {
+			const matkulKey = `${prodi}::${kodeMatkul}`;
+			if (!matkulMap.has(matkulKey)) {
+				matkulMap.set(matkulKey, { kode_matkul: kodeMatkul, nama_matkul: namaMatkul, prodi });
+			}
+		}
+	}
+
+	return {
+		kelasOptions: Array.from(kelasMap.values()),
+		matkulOptions: Array.from(matkulMap.values())
+	};
+}
+
+/** @returns {Promise<Array<Record<string, any>>>} */
 export async function getDaftarPeminjaman() {
-	return await sql`
+	const rows = /** @type {Array<Record<string, any>>} */ (
+		/** @type {unknown} */ (
+			await sql`
+				SELECT
+					p.id_peminjaman,
+					p.id_ruang,
+					p.id_kelas,
+					r.kode_ruang,
+					r.nama_ruang,
+					p.jenis,
+					p.status,
+					lower(p.rentang_waktu) AS waktu_mulai,
+					upper(p.rentang_waktu) AS waktu_selesai,
+					p.jumlah_mahasiswa,
+					p.catatan,
+					p.alasan_penolakan,
+					u.nama_lengkap AS nama_pemohon,
+					u.peran AS peran_pemohon,
+					u.prodi AS prodi_pemohon,
+					u.kelas_asal AS kelas_pemohon,
+					k.kode_matkul,
+					k.nama_matkul,
+					k.nama_kelas,
+					k.prodi AS prodi_kelas,
+					k.id_dosen AS id_dosen_kelas
+				FROM peminjaman p
+				JOIN ruang r ON r.id_ruang = p.id_ruang
+				LEFT JOIN pengguna u ON u.id_pengguna = p.id_pemohon
+				LEFT JOIN kelas_matkul k ON k.id_kelas = p.id_kelas
+				ORDER BY p.id_peminjaman DESC
+			`
+		)
+	);
+	return /** @type {Array<Record<string, any>>} */ (
+		rows.map((row) => ({
+			...row,
+			prodi_pemohon: normalizeProdi(row.prodi_pemohon) || row.prodi_pemohon,
+			prodi_kelas: normalizeProdi(row.prodi_kelas) || row.prodi_kelas
+		}))
+	);
+}
+
+/**
+ * @param {number} id_peminjaman
+ */
+export async function getPeminjamanScopeById(id_peminjaman) {
+	const [row] = await sql`
 		SELECT
 			p.id_peminjaman,
-			p.id_ruang,
-			r.kode_ruang,
-			r.nama_ruang,
-			p.jenis,
-			p.status,
-			lower(p.rentang_waktu) AS waktu_mulai,
-			upper(p.rentang_waktu) AS waktu_selesai,
-			p.jumlah_mahasiswa,
-			p.catatan,
-			p.alasan_penolakan,
-			u.nama_lengkap AS nama_pemohon,
-			u.peran AS peran_pemohon,
-			k.nama_matkul,
-			k.nama_kelas
+			p.id_kelas,
+			k.kode_matkul,
+			k.prodi AS prodi_kelas,
+			u.prodi AS prodi_pemohon
 		FROM peminjaman p
-		JOIN ruang r ON r.id_ruang = p.id_ruang
-		LEFT JOIN pengguna u ON u.id_pengguna = p.id_pemohon
 		LEFT JOIN kelas_matkul k ON k.id_kelas = p.id_kelas
-		ORDER BY p.id_peminjaman DESC
+		LEFT JOIN pengguna u ON u.id_pengguna = p.id_pemohon
+		WHERE p.id_peminjaman = ${id_peminjaman}
+		LIMIT 1
 	`;
+	if (!row) return null;
+	return {
+		...row,
+		prodi_kelas: normalizeProdi(row.prodi_kelas) || row.prodi_kelas,
+		prodi_pemohon: normalizeProdi(row.prodi_pemohon) || row.prodi_pemohon
+	};
 }
 
 const VALID_JENIS = new Set(['tambahan', 'reguler', 'pindah', 'blokir']);
@@ -133,9 +232,18 @@ export async function buatPeminjaman(data) {
 		);
 	}
 
+	const [applicant] = await sql`
+		SELECT id_pengguna, peran, prodi, kelas_asal
+		FROM pengguna
+		WHERE id_pengguna = ${data.id_pemohon}
+		LIMIT 1
+	`;
+	const applicantProdi = normalizeProdi(applicant?.prodi);
+	const applicantKelas = String(applicant?.kelas_asal ?? '').trim();
+
 	if (idKelas !== null) {
 		const [kelas] = await sql`
-			SELECT id_kelas
+			SELECT id_kelas, kode_matkul, nama_matkul, nama_kelas, prodi
 			FROM kelas_matkul
 			WHERE id_kelas = ${idKelas} AND aktif = TRUE
 			LIMIT 1
@@ -143,6 +251,29 @@ export async function buatPeminjaman(data) {
 		if (!kelas) {
 			throw createHttpError(400, 'Mata kuliah yang dipilih tidak ditemukan.');
 		}
+		if (data.jenis !== 'blokir') {
+			const kelasProdi = normalizeProdi(kelas.prodi);
+			if (!applicantProdi || !kelasProdi || applicantProdi !== kelasProdi) {
+				throw createHttpError(
+					403,
+					`Anda hanya dapat booking mata kuliah dari prodi ${applicantProdi || 'Anda'} sendiri.`
+				);
+			}
+			if (
+				applicantKelas &&
+				!canStudentBookKelas({ prodi: applicantProdi, kelas_asal: applicantKelas }, kelas)
+			) {
+				throw createHttpError(
+					403,
+					`Anda hanya dapat booking untuk kelas ${applicantKelas} Anda sendiri.`
+				);
+			}
+		}
+	} else if (data.jenis !== 'blokir' && applicantKelas) {
+		throw createHttpError(
+			400,
+			`Pilih mata kuliah dari kelas ${applicantKelas} Anda sendiri.`
+		);
 	}
 
 	let jumlahMahasiswa = null;
@@ -190,11 +321,23 @@ export async function buatPeminjaman(data) {
 /**
  * @param {number} id_peminjaman
  * @param {string} status
+ * @param {{ peran?: string | null; prodi_ajar?: unknown; matkul_ajar?: unknown } | null} [actorUser]
  */
-export async function ubahStatusPeminjaman(id_peminjaman, status) {
+export async function ubahStatusPeminjaman(id_peminjaman, status, actorUser = null) {
 	const id = parsePositiveInt(id_peminjaman);
 	if (!id || !VALID_STATUS_UPDATE.has(status)) {
 		throw createHttpError(400, 'Data status peminjaman tidak valid.');
+	}
+
+	if (actorUser?.peran === 'dosen') {
+		const scopeRow = await getPeminjamanScopeById(id);
+		if (!scopeRow) return null;
+		if (!canDosenMonitorBooking(actorUser, scopeRow)) {
+			throw createHttpError(
+				403,
+				'Booking ini berada di luar prodi atau mata kuliah yang Anda ampu/pantau.'
+			);
+		}
 	}
 
 	const [row] = await sql`
@@ -242,25 +385,150 @@ export async function cariPenggunaByEmail(email) {
 }
 
 /**
- * @param {{ email: string, nama_lengkap: string, peran: string, prodi: string, password_hash: string }} data
+ * @param {{
+ *   email: string,
+ *   nama_lengkap: string,
+ *   peran: string,
+ *   prodi: string,
+ *   password_hash: string,
+ *   kelas_asal?: string | null,
+ *   prodi_ajar?: string[] | null,
+ *   matkul_ajar?: string[] | null
+ * }} data
  */
 export async function buatPengguna(data) {
+	const prodiNormalized = normalizeProdi(data.prodi) || data.prodi;
+	const kelasAsal = data.kelas_asal ? String(data.kelas_asal).trim().slice(0, 40) : null;
+	const prodiAjar =
+		data.peran === 'dosen'
+			? normalizeProdiList(data.prodi_ajar).length > 0
+				? normalizeProdiList(data.prodi_ajar)
+				: [...OFFICIAL_PRODI]
+			: null;
+	const matkulAjar =
+		data.peran === 'dosen' && normalizeMatkulList(data.matkul_ajar).length > 0
+			? normalizeMatkulList(data.matkul_ajar)
+			: null;
+
 	const [row] = await sql`
-		INSERT INTO pengguna (email, nama_lengkap, peran, prodi, password_hash)
-		VALUES (${data.email}, ${data.nama_lengkap}, ${data.peran}, ${data.prodi}, ${data.password_hash})
-		RETURNING id_pengguna, email, nama_lengkap, peran, prodi
+		INSERT INTO pengguna (
+			email, nama_lengkap, peran, prodi, kelas_asal, prodi_ajar, matkul_ajar, password_hash
+		)
+		VALUES (
+			${data.email},
+			${data.nama_lengkap},
+			${data.peran},
+			${prodiNormalized},
+			${kelasAsal},
+			${prodiAjar},
+			${matkulAjar},
+			${data.password_hash}
+		)
+		RETURNING id_pengguna, email, nama_lengkap, peran, prodi, kelas_asal, prodi_ajar, matkul_ajar
 	`;
 
 	return row;
 }
 
-export async function getDaftarMahasiswaDanPj() {
-	return await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi
-		FROM pengguna
-		WHERE peran IN ('mahasiswa', 'pj')
-		ORDER BY CASE WHEN peran = 'pj' THEN 0 ELSE 1 END, nama_lengkap ASC
+/**
+ * Update a student/PJ's 1 official prodi and their class (`kelas_asal`).
+ * @param {number} id_pengguna
+ * @param {{ prodi: string; kelas_asal?: string | null }} input
+ */
+export async function updateAkademikPengguna(id_pengguna, { prodi, kelas_asal = null }) {
+	const id = parsePositiveInt(id_pengguna);
+	const cleanProdi = normalizeProdi(prodi);
+	if (!id || !cleanProdi) {
+		throw createHttpError(400, 'Pilih salah satu dari 3 program studi resmi (TI, SI, atau PTI).');
+	}
+
+	let cleanKelas = kelas_asal ? String(kelas_asal).trim().slice(0, 40) : null;
+	if (cleanKelas) {
+		const validKelasRows = await sql`
+			SELECT nama_kelas, prodi
+			FROM kelas_matkul
+			WHERE aktif = TRUE
+			  AND lower(trim(nama_kelas)) = lower(${cleanKelas})
+			LIMIT 5
+		`;
+		const matched = validKelasRows.find((r) => normalizeProdi(r.prodi) === cleanProdi);
+		if (!matched) {
+			throw createHttpError(400, `Kelas ${cleanKelas} tidak terdaftar di prodi ${cleanProdi}.`);
+		}
+		cleanKelas = String(matched.nama_kelas).trim();
+	}
+
+	const [row] = await sql`
+		UPDATE pengguna
+		SET prodi = ${cleanProdi},
+		    kelas_asal = ${cleanKelas}
+		WHERE id_pengguna = ${id}
+		RETURNING id_pengguna, prodi, kelas_asal
 	`;
+	return row ?? null;
+}
+
+/**
+ * Update a Dosen's taught prodi (1 to 3) and monitored courses (`kode_matkul`, empty = all).
+ * @param {number} id_pengguna
+ * @param {{ prodi_ajar: unknown; matkul_ajar?: unknown }} input
+ */
+export async function updateCakupanDosen(id_pengguna, { prodi_ajar, matkul_ajar = [] }) {
+	const id = parsePositiveInt(id_pengguna);
+	const cleanProdiList = normalizeProdiList(prodi_ajar);
+	if (!id || cleanProdiList.length === 0) {
+		throw createHttpError(400, 'Dosen wajib memilih minimal 1 program studi yang diajar.');
+	}
+
+	const requestedMatkul = normalizeMatkulList(matkul_ajar);
+	/** @type {string[] | null} */
+	let cleanMatkulList = null;
+
+	if (requestedMatkul.length > 0) {
+		const catalogRows = await sql`
+			SELECT DISTINCT kode_matkul, prodi
+			FROM kelas_matkul
+			WHERE aktif = TRUE
+		`;
+		const allowedSet = new Set(
+			catalogRows
+				.filter((r) => cleanProdiList.includes(normalizeProdi(r.prodi)))
+				.map((r) => String(r.kode_matkul).trim().toUpperCase())
+		);
+		const filtered = requestedMatkul.filter((code) => allowedSet.has(code));
+		cleanMatkulList = filtered.length > 0 ? filtered : null;
+	}
+
+	const [row] = await sql`
+		UPDATE pengguna
+		SET prodi = ${cleanProdiList[0]},
+		    prodi_ajar = ${cleanProdiList},
+		    matkul_ajar = ${cleanMatkulList}
+		WHERE id_pengguna = ${id}
+		  AND peran = 'dosen'
+		RETURNING id_pengguna, prodi, prodi_ajar, matkul_ajar
+	`;
+	return row ?? null;
+}
+
+/** @returns {Promise<Array<Record<string, any>>>} */
+export async function getDaftarMahasiswaDanPj() {
+	const rows = /** @type {Array<Record<string, any>>} */ (
+		/** @type {unknown} */ (
+			await sql`
+				SELECT id_pengguna, email, nama_lengkap, peran, prodi, kelas_asal
+				FROM pengguna
+				WHERE peran IN ('mahasiswa', 'pj')
+				ORDER BY CASE WHEN peran = 'pj' THEN 0 ELSE 1 END, nama_lengkap ASC
+			`
+		)
+	);
+	return /** @type {Array<Record<string, any>>} */ (
+		rows.map((row) => ({
+			...row,
+			prodi: normalizeProdi(row.prodi) || row.prodi
+		}))
+	);
 }
 
 /**

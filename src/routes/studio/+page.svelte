@@ -906,9 +906,23 @@
 											>
 												<input type="hidden" name="id_ruang" value={selectedRoom.id_ruang} />
 												<div class="field-group">
-													<label for="bk-kelas">Mata Kuliah (Opsional)</label>
-													<select id="bk-kelas" name="id_kelas">
-														<option value="">Studi mandiri / rapat himpunan</option>
+													<label for="bk-kelas">
+														{data.user?.peran === 'pj' ? 'Mata Kuliah & Kelas Anda' : 'Mata Kuliah (Opsional)'}
+													</label>
+													<p class="scope-hint">
+														Prodi: <strong>{data.user?.prodi || 'Belum diatur'}</strong>
+														{#if data.user?.kelas_asal}
+															· Kelas: <strong>{data.user.kelas_asal}</strong>
+														{:else}
+															· <a href="/profil">Atur kelas di Profil</a>
+														{/if}
+													</p>
+													<select id="bk-kelas" name="id_kelas" required={data.user?.peran === 'pj'}>
+														{#if data.user?.peran === 'pj'}
+															<option value="">Pilih mata kuliah kelas Anda...</option>
+														{:else}
+															<option value="">Studi mandiri / rapat himpunan</option>
+														{/if}
 														{#each data.kelas as k (k.id_kelas)}
 															<option value={k.id_kelas}>
 																{k.kode_matkul} - {k.nama_matkul} ({k.nama_kelas})
@@ -2158,5 +2172,21 @@
 		.sub-tabs {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
+	}
+
+	.scope-hint {
+		margin: 0;
+		padding: 6px 9px;
+		border-radius: var(--radius-xs);
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-sunken);
+		font-size: 0.76rem;
+		color: var(--text-secondary);
+	}
+
+	.scope-hint a {
+		color: var(--brand-cobalt);
+		font-weight: 600;
+		text-decoration: underline;
 	}
 </style>

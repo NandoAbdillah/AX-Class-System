@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { canDosenMonitorBooking, canStudentBookKelas } from '#lib/prodi.js';
 import { isFacilityAdminRole, isManagerRole } from '#lib/roles.js';
 import {
 	buatPeminjaman,
@@ -29,10 +30,21 @@ export async function load({ locals }) {
 			isManager ? getDaftarMahasiswaDanPj() : Promise.resolve([])
 		]);
 
+		const user = locals.user;
+		const filteredKelas =
+			user && (user.peran === 'mahasiswa' || user.peran === 'pj')
+				? kelas.filter((k) => canStudentBookKelas(user, k))
+				: kelas;
+
+		const filteredPeminjaman =
+			user?.peran === 'dosen'
+				? peminjaman.filter((p) => canDosenMonitorBooking(user, p))
+				: peminjaman;
+
 		return {
 			ruang,
-			kelas,
-			peminjaman,
+			kelas: filteredKelas,
+			peminjaman: filteredPeminjaman,
 			invoices,
 			tickets,
 			studentAccounts,
@@ -77,6 +89,11 @@ export const actions = {
 		}
 		if (id_kelas_raw && !id_kelas) {
 			return fail(400, { error: 'Pilihan mata kuliah tidak valid.' });
+		}
+		if (locals.user.peran === 'pj' && jenis !== 'blokir' && !id_kelas) {
+			return fail(400, {
+				error: 'Pilih mata kuliah dari kelas dan program studi Anda sendiri.'
+			});
 		}
 
 		try {
@@ -213,7 +230,7 @@ export const actions = {
 		}
 
 		try {
-			const updated = await ubahStatusPeminjaman(id_peminjaman, status);
+			const updated = await ubahStatusPeminjaman(id_peminjaman, status, locals.user);
 			if (!updated) {
 				return fail(404, { error: `Peminjaman #${id_peminjaman} tidak ditemukan.` });
 			}
@@ -225,8 +242,8 @@ export const actions = {
 					error: 'Tidak dapat disetujui karena bentrok dengan jadwal aktif lain.'
 				});
 			}
-			if (pgErr?.statusCode === 400 && err instanceof Error) {
-				return fail(400, { error: err.message });
+			if (pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500 && err instanceof Error) {
+				return fail(pgErr.statusCode, { error: err.message });
 			}
 
 			console.error('Gagal mengubah status:', err);

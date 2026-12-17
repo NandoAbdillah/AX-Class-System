@@ -1,9 +1,15 @@
 import { fail, redirect } from '@sveltejs/kit';
+import {
+	canDosenMonitorBooking,
+	resolveDosenMatkulList,
+	resolveDosenProdiList
+} from '#lib/prodi.js';
 import { ALL_ROLES, isFacilityAdminRole, isManagerRole, isSuperadmin } from '#lib/roles.js';
 import {
 	getDaftarJadwalUniversal,
 	getDaftarMahasiswaDanPj,
 	getDaftarPeminjaman,
+	getKatalogKelasDanMatkul,
 	getSemuaPengguna,
 	getSemuaRuangAdmin,
 	hapusJadwalUniversal,
@@ -14,6 +20,7 @@ import {
 	ubahPeranPenggunaSuperadmin,
 	ubahStatusBanPengguna,
 	ubahStatusPeminjaman,
+	updateCakupanDosen,
 	updateRuangAdmin
 } from '#lib/server/booking.js';
 import {
@@ -34,23 +41,36 @@ export async function load({ locals }) {
 	const superadmin = isSuperadmin(locals.user.peran);
 	const facilityAdmin = isFacilityAdminRole(locals.user.peran);
 
-	const [rawPeminjaman, snapshot, studentAccounts, allUsers, allRooms, universalSchedules] =
-		await Promise.all([
-			getDaftarPeminjaman(),
-			getCampusSnapshot(locals.user.id_pengguna, locals.user.peran),
-			getDaftarMahasiswaDanPj(),
-			superadmin ? getSemuaPengguna() : Promise.resolve([]),
-			superadmin ? getSemuaRuangAdmin() : Promise.resolve([]),
-			superadmin ? getDaftarJadwalUniversal() : Promise.resolve([])
-		]);
+	const isDosen = locals.user.peran === 'dosen';
+	const [
+		rawPeminjaman,
+		snapshot,
+		studentAccounts,
+		catalog,
+		allUsers,
+		allRooms,
+		universalSchedules
+	] = await Promise.all([
+		getDaftarPeminjaman(),
+		getCampusSnapshot(locals.user.id_pengguna, locals.user.peran),
+		getDaftarMahasiswaDanPj(),
+		isDosen ? getKatalogKelasDanMatkul() : Promise.resolve({ kelasOptions: [], matkulOptions: [] }),
+		superadmin ? getSemuaPengguna() : Promise.resolve([]),
+		superadmin ? getSemuaRuangAdmin() : Promise.resolve([]),
+		superadmin ? getDaftarJadwalUniversal() : Promise.resolve([])
+	]);
 
-	const peminjaman = facilityAdmin
+	const nonRentalPeminjaman = facilityAdmin
 		? rawPeminjaman
 		: rawPeminjaman.filter(
 				(p) =>
 					p.status !== 'menunggu_tu' &&
 					!String(p.catatan ?? '').startsWith('Sewa kegiatan:')
 			);
+
+	const peminjaman = isDosen
+		? nonRentalPeminjaman.filter((p) => canDosenMonitorBooking(locals.user, p))
+		: nonRentalPeminjaman;
 
 	return {
 		user: locals.user,
@@ -59,6 +79,13 @@ export async function load({ locals }) {
 		tickets: facilityAdmin ? (snapshot.tickets ?? []) : [],
 		rooms: snapshot.rooms ?? [],
 		studentAccounts,
+		matkulOptions: catalog.matkulOptions,
+		dosenScope: isDosen
+			? {
+					prodiAjar: resolveDosenProdiList(locals.user),
+					matkulAjar: resolveDosenMatkulList(locals.user)
+				}
+			: null,
 		allUsers,
 		allRooms,
 		universalSchedules
@@ -81,15 +108,48 @@ export const actions = {
 		}
 
 		try {
-			await ubahStatusPeminjaman(id_peminjaman, status);
+			const updated = await ubahStatusPeminjaman(id_peminjaman, status, locals.user);
+			if (!updated) {
+				return fail(404, { error: `Jadwal #${id_peminjaman} tidak ditemukan.` });
+			}
 			return { success: `Jadwal #${id_peminjaman} diperbarui menjadi ${status}.` };
 		} catch (err) {
-			const pgErr = /** @type {{ code?: string }} */ (err);
+			const pgErr = /** @type {{ code?: string; statusCode?: number }} */ (err);
 			if (pgErr?.code === '23P01') {
 				return fail(409, { error: 'Tidak dapat disetujui karena bentrok dengan jadwal aktif lain.' });
 			}
+			if (pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500 && err instanceof Error) {
+				return fail(pgErr.statusCode, { error: err.message });
+			}
 			console.error('Dashboard updateStatus error:', err);
 			return fail(500, { error: 'Gagal memperbarui status peminjaman.' });
+		}
+	},
+
+	updateDosenScope: async ({ request, locals }) => {
+		if (!locals.user || locals.user.peran !== 'dosen') {
+			return fail(403, { error: 'Hanya Dosen Pengampu yang dapat mengatur cakupan prodi & matkul.' });
+		}
+
+		const fd = await request.formData();
+		const prodi_ajar = fd.getAll('prodi_ajar');
+		const mode_matkul = String(fd.get('mode_matkul') ?? 'semua');
+		const matkul_ajar = mode_matkul === 'semua' ? [] : fd.getAll('matkul_ajar');
+
+		try {
+			await updateCakupanDosen(locals.user.id_pengguna, { prodi_ajar, matkul_ajar });
+			return {
+				success:
+					mode_matkul === 'semua'
+						? 'Cakupan Dosen diperbarui (mode testing: pantau semua mata kuliah pada prodi terpilih).'
+						: 'Cakupan prodi dan mata kuliah Dosen berhasil disimpan.'
+			};
+		} catch (err) {
+			const pgErr = /** @type {{ statusCode?: number }} */ (err);
+			const status = pgErr?.statusCode && pgErr.statusCode >= 400 && pgErr.statusCode < 500 ? pgErr.statusCode : 400;
+			return fail(status, {
+				error: err instanceof Error ? err.message : 'Gagal memperbarui cakupan Dosen.'
+			});
 		}
 	},
 

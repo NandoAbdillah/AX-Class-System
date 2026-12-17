@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
 	import FormField from '#lib/components/FormField.svelte';
 	import ChibiMiniAvatar from '#lib/components/lyfeeax/ChibiMiniAvatar.svelte';
 	import { ROLE_LABELS, defaultHomeForRole } from '#lib/roles.js';
@@ -10,6 +11,13 @@
 
 	let nama = $state('');
 	let savingName = $state(false);
+	let academicProdi = $state<string>(OFFICIAL_PRODI[0]);
+	let academicKelas = $state('');
+	let savingAcademic = $state(false);
+	let dosenProdiAjar = $state<string[]>([...OFFICIAL_PRODI]);
+	let dosenMatkulMode = $state<'semua' | 'pilih'>('semua');
+	let dosenMatkulAjar = $state<string[]>([]);
+	let savingDosenScope = $state(false);
 
 	let passwordLama = $state('');
 	let passwordBaru = $state('');
@@ -24,7 +32,55 @@
 
 	$effect(() => {
 		nama = data.profile.nama_lengkap;
+		academicProdi = OFFICIAL_PRODI.includes(data.profile.prodi as (typeof OFFICIAL_PRODI)[number])
+			? data.profile.prodi
+			: OFFICIAL_PRODI[0];
+		academicKelas = data.profile.kelas_asal ?? '';
+		dosenProdiAjar =
+			Array.isArray(data.profile.prodi_ajar) && data.profile.prodi_ajar.length > 0
+				? [...data.profile.prodi_ajar]
+				: [...OFFICIAL_PRODI];
+		const initialMatkul = Array.isArray(data.profile.matkul_ajar) ? data.profile.matkul_ajar : [];
+		dosenMatkulMode = initialMatkul.length === 0 ? 'semua' : 'pilih';
+		dosenMatkulAjar = [...initialMatkul];
 	});
+
+	const filteredKelas = $derived(
+		(data.kelasOptions ?? []).filter((k: { prodi: string; nama_kelas: string }) => k.prodi === academicProdi)
+	);
+
+	const filteredDosenMatkul = $derived(
+		(data.matkulOptions ?? []).filter((m: { prodi: string; kode_matkul: string; nama_matkul: string }) =>
+			dosenProdiAjar.includes(m.prodi)
+		)
+	);
+
+	$effect(() => {
+		if (
+			academicKelas &&
+			!filteredKelas.some((k: { nama_kelas: string }) => k.nama_kelas === academicKelas)
+		) {
+			academicKelas = filteredKelas[0]?.nama_kelas ?? '';
+		}
+	});
+
+	function toggleDosenProdi(item: string) {
+		if (dosenProdiAjar.includes(item)) {
+			if (dosenProdiAjar.length > 1) {
+				dosenProdiAjar = dosenProdiAjar.filter((p) => p !== item);
+			}
+		} else {
+			dosenProdiAjar = [...dosenProdiAjar, item];
+		}
+	}
+
+	function toggleDosenMatkul(kode: string) {
+		if (dosenMatkulAjar.includes(kode)) {
+			dosenMatkulAjar = dosenMatkulAjar.filter((c) => c !== kode);
+		} else {
+			dosenMatkulAjar = [...dosenMatkulAjar, kode];
+		}
+	}
 
 	$effect(() => {
 		if (form?.section === 'delete' && form?.error) {
@@ -53,7 +109,15 @@
 				<p class="profile-summary__meta">
 					<span>{data.profile.email}</span>
 					<span aria-hidden="true">·</span>
-					<span>{data.profile.prodi}</span>
+					{#if data.profile.peran === 'dosen'}
+						<span>
+							Prodi Diajar: {(data.profile.prodi_ajar ?? []).map((p: string) => PRODI_SHORT[p] ?? p).join(', ')}
+						</span>
+					{:else}
+						<span>
+							{data.profile.prodi}{data.profile.kelas_asal ? ` · Kelas ${data.profile.kelas_asal}` : ''}
+						</span>
+					{/if}
 				</p>
 			</div>
 		</div>
@@ -216,6 +280,145 @@
 			</form>
 		</section>
 	</div>
+
+	<section class="profile-card" aria-labelledby="academic-scope-title">
+		{#if data.profile.peran === 'dosen'}
+			<h2 id="academic-scope-title" class="card-heading">
+				<AxIcon name="graduation" size={18} class="card-heading__icon" />
+				<span>Prodi &amp; Mata Kuliah yang Diajar</span>
+			</h2>
+			<p class="profile-card__sub">
+				Dosen dapat mengampu hingga 3 prodi sekaligus. Persetujuan booking di Dashboard akan otomatis disaring sesuai pilihan ini (mode testing: seluruh prodi &amp; matkul aktif).
+			</p>
+
+			{#if form?.section === 'dosen_scope' && form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
+			{:else if form?.section === 'dosen_scope' && form?.success}
+				<div class="alert alert-success" role="status">{form.success}</div>
+			{/if}
+
+			<form
+				method="POST"
+				action="?/updateDosenScope"
+				class="profile-form"
+				use:enhance={() => {
+					savingDosenScope = true;
+					return async ({ update }) => {
+						await update({ reset: false });
+						savingDosenScope = false;
+					};
+				}}
+			>
+				<div class="scope-grid">
+					{#each OFFICIAL_PRODI as item (item)}
+						<label class="toggle-chip">
+							<input
+								type="checkbox"
+								name="prodi_ajar"
+								value={item}
+								checked={dosenProdiAjar.includes(item)}
+								onchange={() => toggleDosenProdi(item)}
+							/>
+							<span>{PRODI_SHORT[item]} · {item}</span>
+						</label>
+					{/each}
+				</div>
+
+				<div class="scope-mode-row">
+					<label class="toggle-row">
+						<input type="radio" name="mode_matkul" value="semua" bind:group={dosenMatkulMode} />
+						<span>Pantau semua mata kuliah pada prodi terpilih (Mode Testing)</span>
+					</label>
+					<label class="toggle-row">
+						<input type="radio" name="mode_matkul" value="pilih" bind:group={dosenMatkulMode} />
+						<span>Batasi ke mata kuliah tertentu</span>
+					</label>
+				</div>
+
+				{#if dosenMatkulMode === 'pilih'}
+					<div class="scope-grid">
+						{#each filteredDosenMatkul as mk (`${mk.prodi}-${mk.kode_matkul}`)}
+							<label class="toggle-chip">
+								<input
+									type="checkbox"
+									name="matkul_ajar"
+									value={mk.kode_matkul}
+									checked={dosenMatkulAjar.includes(mk.kode_matkul)}
+									onchange={() => toggleDosenMatkul(mk.kode_matkul)}
+								/>
+								<span>
+									<strong>{mk.kode_matkul}</strong> · {mk.nama_matkul} ({PRODI_SHORT[mk.prodi] ?? mk.prodi})
+								</span>
+							</label>
+						{/each}
+					</div>
+				{/if}
+
+				<button type="submit" class="btn btn-primary submit-btn" disabled={savingDosenScope}>
+					{savingDosenScope ? 'Menyimpan...' : 'Simpan Cakupan Dosen'}
+				</button>
+			</form>
+		{:else}
+			<h2 id="academic-scope-title" class="card-heading">
+				<AxIcon name="graduation" size={18} class="card-heading__icon" />
+				<span>Program Studi &amp; Kelas Asal</span>
+			</h2>
+			<p class="profile-card__sub">
+				Setiap mahasiswa/PJ hanya terhubung ke 1 program studi resmi dan 1 kelas asal untuk pengajuan booking ruangan.
+			</p>
+
+			{#if form?.section === 'academic' && form?.error}
+				<div class="alert alert-error" role="alert">{form.error}</div>
+			{:else if form?.section === 'academic' && form?.success}
+				<div class="alert alert-success" role="status">{form.success}</div>
+			{/if}
+
+			<form
+				method="POST"
+				action="?/updateAcademic"
+				class="profile-form"
+				use:enhance={() => {
+					savingAcademic = true;
+					return async ({ update }) => {
+						await update({ reset: false });
+						savingAcademic = false;
+					};
+				}}
+			>
+				<div class="academic-row">
+					<div class="select-field">
+						<label for="profil-prodi">Program Studi (1 Pilihan)</label>
+						<select id="profil-prodi" name="profil-prodi" bind:value={academicProdi} required>
+							{#each OFFICIAL_PRODI as item (item)}
+								<option value={item}>{item}</option>
+							{/each}
+						</select>
+					</div>
+
+					<div class="select-field">
+						<label for="profil-kelas">Kelas Asal</label>
+						<select
+							id="profil-kelas"
+							name="profil-kelas"
+							bind:value={academicKelas}
+							required={data.profile.peran === 'mahasiswa' || data.profile.peran === 'pj'}
+						>
+							{#if data.profile.peran !== 'mahasiswa' && data.profile.peran !== 'pj'}
+								<option value="">Unit Tata Usaha / Pengelola</option>
+							{/if}
+							{#each filteredKelas as k (k.nama_kelas)}
+								<option value={k.nama_kelas}>{k.nama_kelas}</option>
+							{/each}
+						</select>
+					</div>
+				</div>
+
+				<button type="submit" class="btn btn-primary submit-btn" disabled={savingAcademic}>
+					{savingAcademic ? 'Menyimpan...' : 'Simpan Prodi & Kelas'}
+				</button>
+			</form>
+		{/if}
+	</section>
 
 	<section id="hapus-akun" class="profile-card profile-card--danger" aria-labelledby="delete-account-title">
 		<div class="danger-head">
@@ -548,9 +751,73 @@
 	}
 
 	@media (max-width: 768px) {
-		.profile-grid {
+		.profile-grid,
+		.academic-row {
 			grid-template-columns: minmax(0, 1fr);
 		}
+	}
+
+	.academic-row {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 14px;
+	}
+
+	.select-field {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+
+	.select-field label {
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--text-secondary);
+	}
+
+	.select-field select {
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 12px;
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		background-color: var(--bg-surface);
+		color: var(--text-primary);
+		font-family: inherit;
+		font-size: 0.9rem;
+	}
+
+	.scope-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		gap: 10px;
+	}
+
+	.scope-mode-row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+	}
+
+	.toggle-chip {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-height: 44px;
+		padding: 8px 12px;
+		border: 1px solid var(--border-subtle);
+		border-radius: var(--radius-sm);
+		background-color: var(--bg-sunken);
+		font-size: 0.86rem;
+		color: var(--text-primary);
+		cursor: pointer;
+	}
+
+	.toggle-chip input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--brand-cobalt);
+		flex-shrink: 0;
 	}
 
 	@media (max-width: 680px) {

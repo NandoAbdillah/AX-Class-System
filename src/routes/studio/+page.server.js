@@ -1,4 +1,5 @@
 import { fail } from '@sveltejs/kit';
+import { canStudentBookKelas } from '#lib/prodi.js';
 import { isFacilityAdminRole } from '#lib/roles.js';
 import { buatPeminjaman } from '#lib/server/booking.js';
 import {
@@ -25,8 +26,15 @@ export async function load({ locals }) {
 			const { kunci_qr: _qrSecret, ...rest } = room;
 			return rest;
 		});
+		const user = locals.user;
+		const filteredKelas =
+			user && (user.peran === 'mahasiswa' || user.peran === 'pj')
+				? (snapshot.kelas ?? []).filter((k) => canStudentBookKelas(user, k))
+				: (snapshot.kelas ?? []);
+
 		return {
 			...snapshot,
+			kelas: filteredKelas,
 			rooms: safeRooms,
 			dbError: ''
 		};
@@ -131,6 +139,9 @@ export const actions = {
 		}
 		if (id_kelas_raw && !id_kelas) {
 			return fail(400, { error: 'Pilihan mata kuliah tidak valid.' });
+		}
+		if (locals.user.peran === 'pj' && jenis !== 'blokir' && !id_kelas) {
+			return fail(400, { error: 'Pilih mata kuliah dari kelas dan program studi Anda sendiri.' });
 		}
 
 		try {

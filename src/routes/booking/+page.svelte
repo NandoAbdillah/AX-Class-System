@@ -196,10 +196,29 @@
 					</div>
 
 					<div class="field">
-						<label for="id_kelas">Mata Kuliah / Kelas (Opsional)</label>
-						<select id="id_kelas" name="id_kelas">
-							<option value="">Kegiatan studi mandiri / tanpa mata kuliah</option>
-							{#each data.kelas as k}
+						<label for="id_kelas">
+							{data.user?.peran === 'pj'
+								? 'Mata Kuliah & Kelas Anda'
+								: 'Mata Kuliah / Kelas (Opsional)'}
+						</label>
+						<p class="scope-chip">
+							<span>
+								Prodi: <strong>{data.user?.prodi || 'Belum diatur'}</strong>
+								{#if data.user?.kelas_asal}
+									· Kelas: <strong>{data.user.kelas_asal}</strong>
+								{/if}
+							</span>
+							{#if !data.user?.kelas_asal}
+								<a href="/profil">Atur kelas di Profil</a>
+							{/if}
+						</p>
+						<select id="id_kelas" name="id_kelas" required={data.user?.peran === 'pj'}>
+							{#if data.user?.peran === 'pj'}
+								<option value="">Pilih mata kuliah kelas Anda...</option>
+							{:else}
+								<option value="">Kegiatan studi mandiri / tanpa mata kuliah</option>
+							{/if}
+							{#each data.kelas as k (k.id_kelas)}
 								<option value={k.id_kelas}>
 									{k.kode_matkul} · {k.nama_matkul} ({k.nama_kelas})
 								</option>
@@ -923,6 +942,27 @@
 		max-height: 360px;
 		overflow-y: auto;
 		padding-right: 2px;
+	}
+
+	.scope-chip {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+		margin: 0;
+		padding: 6px 10px;
+		border-radius: var(--radius-xs);
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-sunken);
+		font-size: 0.78rem;
+		color: var(--text-secondary);
+	}
+
+	.scope-chip a {
+		color: var(--brand-cobalt);
+		font-weight: 600;
+		text-decoration: underline;
 	}
 
 	@media (max-width: 900px) {

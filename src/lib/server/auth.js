@@ -63,7 +63,8 @@ export async function buatSesiLogin(id_pengguna) {
 /** @param {string} id_sesi */
 export async function ambilUserDariSesi(id_sesi) {
 	const [row] = await sql`
-		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi, u.xp, u.avatar_config,
+		SELECT u.id_pengguna, u.email, u.nama_lengkap, u.peran, u.prodi,
+		       u.kelas_asal, u.prodi_ajar, u.matkul_ajar, u.xp, u.avatar_config,
 		       COALESCE(u.sudah_walkthrough, FALSE) AS sudah_walkthrough,
 		       COALESCE(u.walkthrough_pages, '[]'::jsonb) AS walkthrough_pages
 		FROM sesi_login s
@@ -90,7 +91,8 @@ export async function hapusSesiLogin(id_sesi) {
 /** @param {number} id_pengguna */
 export async function ambilAuthPengguna(id_pengguna) {
 	const [row] = await sql`
-		SELECT id_pengguna, email, nama_lengkap, peran, prodi, xp, avatar_config, password_hash
+		SELECT id_pengguna, email, nama_lengkap, peran, prodi, kelas_asal, prodi_ajar, matkul_ajar,
+		       xp, avatar_config, password_hash
 		FROM pengguna
 		WHERE id_pengguna = ${id_pengguna}
 		LIMIT 1

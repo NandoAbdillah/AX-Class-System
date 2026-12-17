@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import AxIcon, { type AxIconName } from '#lib/components/AxIcon.svelte';
 	import TuQrConsole from '#lib/components/lyfeeax/TuQrConsole.svelte';
+	import { OFFICIAL_PRODI, PRODI_SHORT } from '#lib/prodi.js';
 	import {
 		ALL_ROLES,
 		ROLE_LABELS,
@@ -42,7 +43,44 @@
 
 	const superadmin = $derived(isSuperadmin(data.user.peran));
 	const facilityAdmin = $derived(isFacilityAdminRole(data.user.peran));
+	const isDosen = $derived(data.user.peran === 'dosen');
 	const panelTitle = $derived(dashboardLabelForRole(data.user.peran));
+
+	let dosenProdiAjar = $state<string[]>([...OFFICIAL_PRODI]);
+	let dosenMatkulMode = $state<'semua' | 'pilih'>('semua');
+	let dosenMatkulAjar = $state<string[]>([]);
+
+	$effect(() => {
+		if (!data.dosenScope) return;
+		dosenProdiAjar =
+			data.dosenScope.prodiAjar.length > 0 ? [...data.dosenScope.prodiAjar] : [...OFFICIAL_PRODI];
+		dosenMatkulMode = data.dosenScope.matkulAjar.length === 0 ? 'semua' : 'pilih';
+		dosenMatkulAjar = [...data.dosenScope.matkulAjar];
+	});
+
+	const filteredDosenMatkul = $derived(
+		(data.matkulOptions ?? []).filter((m: { prodi: string; kode_matkul: string; nama_matkul: string }) =>
+			dosenProdiAjar.includes(m.prodi)
+		)
+	);
+
+	function toggleDosenProdi(item: string) {
+		if (dosenProdiAjar.includes(item)) {
+			if (dosenProdiAjar.length > 1) {
+				dosenProdiAjar = dosenProdiAjar.filter((p) => p !== item);
+			}
+		} else {
+			dosenProdiAjar = [...dosenProdiAjar, item];
+		}
+	}
+
+	function toggleDosenMatkul(kode: string) {
+		if (dosenMatkulAjar.includes(kode)) {
+			dosenMatkulAjar = dosenMatkulAjar.filter((c) => c !== kode);
+		} else {
+			dosenMatkulAjar = [...dosenMatkulAjar, kode];
+		}
+	}
 
 	const availableTabs = $derived.by<Array<{ id: string; label: string; icon: AxIconName }>>(() => {
 		if (superadmin) {
@@ -911,6 +949,70 @@
 			</section>
 		</div>
 	{:else if activeTab === 'jadwal'}
+		{#if isDosen}
+			<section class="panel-card dosen-scope-card" aria-labelledby="dosen-scope-heading">
+				<div class="panel-head">
+					<div>
+						<h2 id="dosen-scope-heading">Cakupan Prodi &amp; Mata Kuliah yang Dipantau</h2>
+						<p class="panel-desc">
+							Dosen dapat mengajar hingga 3 prodi sekaligus. Daftar booking di bawah disaring sesuai prodi dan mata kuliah terpilih (mode testing: seluruh prodi &amp; matkul aktif).
+						</p>
+					</div>
+				</div>
+
+				<form method="POST" action="?/updateDosenScope" class="dosen-scope-form" use:enhance>
+					<div class="scope-prodi-grid">
+						{#each OFFICIAL_PRODI as item (item)}
+							<label class="scope-check-pill">
+								<input
+									type="checkbox"
+									name="prodi_ajar"
+									value={item}
+									checked={dosenProdiAjar.includes(item)}
+									onchange={() => toggleDosenProdi(item)}
+								/>
+								<span>{PRODI_SHORT[item]} · {item}</span>
+							</label>
+						{/each}
+					</div>
+
+					<div class="scope-mode-bar">
+						<label class="scope-radio">
+							<input type="radio" name="mode_matkul" value="semua" bind:group={dosenMatkulMode} />
+							<span>Pantau Semua Matkul di Prodi Terpilih (Default Testing)</span>
+						</label>
+						<label class="scope-radio">
+							<input type="radio" name="mode_matkul" value="pilih" bind:group={dosenMatkulMode} />
+							<span>Pilih Matkul Tertentu</span>
+						</label>
+					</div>
+
+					{#if dosenMatkulMode === 'pilih'}
+						<div class="scope-matkul-grid">
+							{#each filteredDosenMatkul as mk (`${mk.prodi}-${mk.kode_matkul}`)}
+								<label class="scope-check-pill">
+									<input
+										type="checkbox"
+										name="matkul_ajar"
+										value={mk.kode_matkul}
+										checked={dosenMatkulAjar.includes(mk.kode_matkul)}
+										onchange={() => toggleDosenMatkul(mk.kode_matkul)}
+									/>
+									<span>
+										<strong class="font-mono">{mk.kode_matkul}</strong> · {mk.nama_matkul} ({PRODI_SHORT[mk.prodi] ?? mk.prodi})
+									</span>
+								</label>
+							{/each}
+						</div>
+					{/if}
+
+					<div class="scope-actions">
+						<button type="submit" class="btn btn-primary btn-sm">Simpan Cakupan</button>
+					</div>
+				</form>
+			</section>
+		{/if}
+
 		<section class="panel-card" aria-labelledby="bookings-heading">
 			<div class="panel-head">
 				<div>
@@ -949,12 +1051,17 @@
 									<span class="code-tag font-mono">{item.kode_ruang}</span>
 									<span class="pill">{item.jenis}</span>
 									<span class="pill pill--{item.status}">{formatBookingStatus(item.status)}</span>
+									{#if item.prodi_kelas || item.prodi_pemohon}
+										<span class="pill">
+											{PRODI_SHORT[item.prodi_kelas || item.prodi_pemohon] ?? (item.prodi_kelas || item.prodi_pemohon)}
+										</span>
+									{/if}
 								</div>
 								<h3>{item.nama_ruang}</h3>
 								<p class="item-meta">
 									<strong>{item.nama_pemohon}</strong> ({ROLE_LABELS[item.peran_pemohon] ?? item.peran_pemohon})
 									{#if item.nama_matkul}
-										· {item.nama_matkul} ({item.nama_kelas})
+										· [{item.kode_matkul}] {item.nama_matkul} ({item.nama_kelas})
 									{/if}
 								</p>
 								<p class="item-time font-mono">
@@ -1726,5 +1833,61 @@
 		.room-fields {
 			grid-template-columns: 1fr;
 		}
+	}
+
+	.dosen-scope-card {
+		margin-bottom: 1rem;
+	}
+
+	.dosen-scope-form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.85rem;
+	}
+
+	.scope-prodi-grid,
+	.scope-matkul-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		gap: 0.55rem;
+	}
+
+	.scope-mode-bar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
+		align-items: center;
+	}
+
+	.scope-check-pill,
+	.scope-radio {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		min-height: 44px;
+		padding: 0.45rem 0.75rem;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--border-subtle);
+		background: var(--bg-elevated);
+		color: var(--text-primary);
+		font-size: 0.84rem;
+		cursor: pointer;
+	}
+
+	.scope-check-pill input,
+	.scope-radio input {
+		width: 18px;
+		height: 18px;
+		accent-color: var(--brand-cobalt);
+		flex-shrink: 0;
+	}
+
+	.scope-actions {
+		display: flex;
+		justify-content: flex-end;
+	}
+
+	.scope-actions .btn {
+		min-height: 44px;
 	}
 </style>

@@ -7,6 +7,9 @@ declare global {
 				nama_lengkap: string;
 				peran: string;
 				prodi: string;
+				kelas_asal?: string | null;
+				prodi_ajar?: string[] | null;
+				matkul_ajar?: string[] | null;
 				xp?: number;
 				avatar_config?: Record<string, unknown> | null;
 				sudah_walkthrough?: boolean;

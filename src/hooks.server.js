@@ -1,4 +1,5 @@
 import { gzipSync } from 'node:zlib';
+import { normalizeProdi } from '#lib/prodi.js';
 import { ambilUserDariSesi, COOKIE_SESI } from '#lib/server/auth.js';
 import { warmPublicHomeSnapshot } from '#lib/server/homeSnapshotCache.js';
 
@@ -20,7 +21,10 @@ export const handle = async ({ event, resolve }) => {
 					email: user.email,
 					nama_lengkap: user.nama_lengkap,
 					peran: user.peran,
-					prodi: user.prodi,
+					prodi: normalizeProdi(user.prodi) || user.prodi,
+					kelas_asal: user.kelas_asal ?? null,
+					prodi_ajar: Array.isArray(user.prodi_ajar) ? user.prodi_ajar : null,
+					matkul_ajar: Array.isArray(user.matkul_ajar) ? user.matkul_ajar : null,
 					xp: user.xp ?? 0,
 					avatar_config: user.avatar_config ?? null,
 					sudah_walkthrough: Boolean(user.sudah_walkthrough),

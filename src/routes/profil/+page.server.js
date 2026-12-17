@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { normalizeProdi, resolveDosenMatkulList, resolveDosenProdiList } from '#lib/prodi.js';
 import {
 	ambilAuthPengguna,
 	COOKIE_SESI,
@@ -8,13 +9,21 @@ import {
 	ubahPasswordPengguna,
 	verifyPassword
 } from '#lib/server/auth.js';
+import {
+	getKatalogKelasDanMatkul,
+	updateAkademikPengguna,
+	updateCakupanDosen
+} from '#lib/server/booking.js';
 
 export async function load({ locals }) {
 	if (!locals.user) {
 		throw redirect(303, '/login');
 	}
 
-	const account = await ambilAuthPengguna(locals.user.id_pengguna);
+	const [account, catalog] = await Promise.all([
+		ambilAuthPengguna(locals.user.id_pengguna),
+		getKatalogKelasDanMatkul()
+	]);
 	if (!account) {
 		throw redirect(303, '/login');
 	}
@@ -25,10 +34,15 @@ export async function load({ locals }) {
 			email: account.email,
 			nama_lengkap: account.nama_lengkap,
 			peran: account.peran,
-			prodi: account.prodi,
+			prodi: normalizeProdi(account.prodi) || account.prodi,
+			kelas_asal: account.kelas_asal ?? null,
+			prodi_ajar: resolveDosenProdiList(account),
+			matkul_ajar: resolveDosenMatkulList(account),
 			xp: account.xp ?? 0,
 			avatar_config: account.avatar_config ?? null
 		},
+		kelasOptions: catalog.kelasOptions,
+		matkulOptions: catalog.matkulOptions,
 		hasPassword: Boolean(account.password_hash)
 	};
 }
@@ -63,6 +77,75 @@ export const actions = {
 			return fail(500, {
 				section: 'name',
 				error: 'Gagal memperbarui nama profil saat ini. Silakan coba lagi.'
+			});
+		}
+	},
+
+	updateAcademic: async ({ request, locals }) => {
+		if (!locals.user) {
+			return fail(401, { section: 'academic', error: 'Silakan masuk terlebih dahulu.' });
+		}
+		if (locals.user.peran === 'dosen') {
+			return fail(400, {
+				section: 'academic',
+				error: 'Gunakan pengaturan Prodi & Mata Kuliah Dosen di bawah.'
+			});
+		}
+
+		const fd = await request.formData();
+		const prodi = String(fd.get('profil-prodi') ?? '').trim();
+		const kelas_asal = String(fd.get('profil-kelas') ?? '').trim() || null;
+
+		try {
+			await updateAkademikPengguna(locals.user.id_pengguna, { prodi, kelas_asal });
+			return {
+				section: 'academic',
+				success: kelas_asal
+					? `Identitas akademik diperbarui ke ${prodi} (${kelas_asal}).`
+					: `Program studi diperbarui ke ${prodi}.`
+			};
+		} catch (err) {
+			const status =
+				err && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number'
+					? err.statusCode
+					: 400;
+			return fail(status, {
+				section: 'academic',
+				error: err instanceof Error ? err.message : 'Gagal memperbarui prodi dan kelas.'
+			});
+		}
+	},
+
+	updateDosenScope: async ({ request, locals }) => {
+		if (!locals.user || locals.user.peran !== 'dosen') {
+			return fail(403, {
+				section: 'dosen_scope',
+				error: 'Pengaturan ini hanya berlaku untuk akun Dosen Pengampu.'
+			});
+		}
+
+		const fd = await request.formData();
+		const prodi_ajar = fd.getAll('prodi_ajar');
+		const mode_matkul = String(fd.get('mode_matkul') ?? 'semua');
+		const matkul_ajar = mode_matkul === 'semua' ? [] : fd.getAll('matkul_ajar');
+
+		try {
+			await updateCakupanDosen(locals.user.id_pengguna, { prodi_ajar, matkul_ajar });
+			return {
+				section: 'dosen_scope',
+				success:
+					mode_matkul === 'semua'
+						? 'Cakupan Dosen disimpan (mode pantau semua mata kuliah pada prodi terpilih).'
+						: 'Cakupan prodi dan mata kuliah Dosen berhasil diperbarui.'
+			};
+		} catch (err) {
+			const status =
+				err && typeof err === 'object' && 'statusCode' in err && typeof err.statusCode === 'number'
+					? err.statusCode
+					: 400;
+			return fail(status, {
+				section: 'dosen_scope',
+				error: err instanceof Error ? err.message : 'Gagal memperbarui cakupan pengajaran Dosen.'
 			});
 		}
 	},
